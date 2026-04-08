@@ -1,0 +1,2116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>L10n Overflow Risk Analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --bg: #0a0e1a;
+  --bg2: #0f1524;
+  --bg3: #141b2d;
+  --bg4: #1a2236;
+  --border: rgba(99,147,255,0.12);
+  --border2: rgba(99,147,255,0.22);
+  --accent: #4d8eff;
+  --accent2: #2563eb;
+  --text: #e8edf7;
+  --text2: #8b9bbf;
+  --text3: #4d5e80;
+  --crit-bg: rgba(239,68,68,0.1);
+  --crit-border: rgba(239,68,68,0.3);
+  --crit-text: #f87171;
+  --high-bg: rgba(249,115,22,0.1);
+  --high-border: rgba(249,115,22,0.3);
+  --high-text: #fb923c;
+  --med-bg: rgba(234,179,8,0.1);
+  --med-border: rgba(234,179,8,0.25);
+  --med-text: #facc15;
+  --ok-bg: rgba(34,197,94,0.08);
+  --ok-border: rgba(34,197,94,0.25);
+  --ok-text: #4ade80;
+  --radius: 6px;
+  --radius-lg: 10px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'IBM Plex Sans',sans-serif;font-size:14px;line-height:1.5}
+
+/* LAYOUT */
+.app{display:grid;grid-template-rows:56px 1fr;height:100vh;overflow:hidden}
+.topbar{display:flex;align-items:center;gap:16px;padding:0 24px;background:var(--bg2);border-bottom:1px solid var(--border);flex-shrink:0}
+.logo{display:flex;align-items:center;gap:10px;font-family:'IBM Plex Mono',monospace;font-size:13px;font-weight:500;color:var(--accent);letter-spacing:.04em}
+.logo-dot{width:8px;height:8px;background:var(--accent);border-radius:50%;box-shadow:0 0 8px var(--accent)}
+.topbar-sep{width:1px;height:20px;background:var(--border2);margin:0 4px}
+.topbar-label{font-size:12px;color:var(--text3);font-family:'IBM Plex Mono',monospace}
+.topbar-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+
+.body{display:grid;grid-template-columns:260px 1fr;overflow:hidden}
+.sidebar{background:var(--bg2);border-right:1px solid var(--border);overflow-y:auto;padding:16px 0;display:flex;flex-direction:column;gap:0}
+.main{overflow-y:auto;padding:24px}
+
+/* SIDEBAR */
+.sidebar-section{padding:0 16px;margin-bottom:20px}
+.sidebar-head{font-size:10px;font-weight:600;letter-spacing:.1em;color:var(--text3);font-family:'IBM Plex Mono',monospace;padding:0 16px;margin-bottom:8px;text-transform:uppercase}
+.nav-item{display:flex;align-items:center;gap:8px;padding:8px 16px;cursor:pointer;color:var(--text2);font-size:13px;border-left:2px solid transparent;transition:all .15s}
+.nav-item:hover{color:var(--text);background:rgba(77,142,255,0.06)}
+.nav-item.active{color:var(--accent);background:rgba(77,142,255,0.08);border-left-color:var(--accent)}
+.nav-icon{width:16px;height:16px;opacity:.6}
+.nav-item.active .nav-icon{opacity:1}
+
+/* CARDS */
+.card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;margin-bottom:16px}
+.card-title{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.card-title::before{content:'';width:3px;height:12px;background:var(--accent);border-radius:2px;display:inline-block}
+
+/* UPLOAD */
+.upload-zone{border:1px dashed var(--border2);border-radius:var(--radius-lg);padding:36px;text-align:center;cursor:pointer;transition:all .2s;background:var(--bg4)}
+.upload-zone:hover{border-color:var(--accent);background:rgba(77,142,255,0.04)}
+.upload-icon-wrap{width:48px;height:48px;border-radius:50%;background:rgba(77,142,255,0.1);border:1px solid rgba(77,142,255,0.2);display:flex;align-items:center;justify-content:center;margin:0 auto 12px}
+.upload-title{font-size:15px;font-weight:500;margin-bottom:4px}
+.upload-sub{font-size:12px;color:var(--text3)}
+.schema-tag{display:inline-block;background:var(--bg4);border:1px solid var(--border2);border-radius:4px;padding:2px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent);margin:2px}
+.upload-schema{margin-top:16px;line-height:2}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--radius);border:1px solid var(--border2);background:transparent;color:var(--text2);font-size:12px;font-family:'IBM Plex Sans',sans-serif;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn:hover{border-color:var(--accent);color:var(--text);background:rgba(77,142,255,0.06)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-primary:hover{background:#3b7de8;border-color:#3b7de8;color:#fff}
+.btn-ghost{border-color:transparent;color:var(--text3)}
+.btn-ghost:hover{border-color:var(--border2);color:var(--text2)}
+.btn-sm{padding:4px 10px;font-size:11px;border-radius:4px}
+.btn-run{height:36px;padding:0 20px;font-size:13px;font-weight:500}
+
+/* FORM */
+.form-row{display:flex;align-items:center;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+.form-label{font-size:12px;color:var(--text2);min-width:90px}
+.inp{height:32px;padding:0 10px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--bg4);color:var(--text);font-size:12px;font-family:'IBM Plex Sans',sans-serif;outline:none;transition:border-color .15s}
+.inp:focus{border-color:var(--accent)}
+.inp-sm{height:26px;padding:0 7px;width:70px;font-size:12px}
+.sel{height:32px;padding:0 10px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--bg4);color:var(--text);font-size:12px;font-family:'IBM Plex Sans',sans-serif;outline:none;cursor:pointer}
+.sel:focus{border-color:var(--accent)}
+
+/* METRICS */
+.metrics-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.metric{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px}
+.metric-label{font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;letter-spacing:.05em;margin-bottom:6px}
+.metric-val{font-size:26px;font-weight:300;font-family:'IBM Plex Mono',monospace}
+.metric-val.c-crit{color:var(--crit-text)}
+.metric-val.c-high{color:var(--high-text)}
+.metric-val.c-ok{color:var(--ok-text)}
+
+/* TABLE */
+.tbl-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.tbl-wrap{border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
+.tbl-scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12px}
+thead th{background:var(--bg4);padding:9px 12px;text-align:left;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;border-bottom:1px solid var(--border);white-space:nowrap}
+tbody td{padding:9px 12px;border-bottom:1px solid var(--border);color:var(--text2);vertical-align:middle}
+tbody tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:rgba(77,142,255,0.03);color:var(--text)}
+.cell-truncate{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cell-mono{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text3)}
+
+/* BADGES */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:500;white-space:nowrap;font-family:'IBM Plex Mono',monospace}
+.badge::before{content:'';width:5px;height:5px;border-radius:50%;flex-shrink:0}
+.badge-crit{background:var(--crit-bg);border:1px solid var(--crit-border);color:var(--crit-text)}
+.badge-crit::before{background:var(--crit-text)}
+.badge-high{background:var(--high-bg);border:1px solid var(--high-border);color:var(--high-text)}
+.badge-high::before{background:var(--high-text)}
+.badge-med{background:var(--med-bg);border:1px solid var(--med-border);color:var(--med-text)}
+.badge-med::before{background:var(--med-text)}
+.badge-ok{background:var(--ok-bg);border:1px solid var(--ok-border);color:var(--ok-text)}
+.badge-ok::before{background:var(--ok-text)}
+
+/* BAR */
+.bar-wrap{display:flex;align-items:center;gap:7px}
+.bar-track{flex:1;height:4px;background:rgba(255,255,255,0.06);border-radius:2px;overflow:hidden;min-width:50px}
+.bar-fill{height:100%;border-radius:2px;transition:width .3s}
+.bar-pct{font-size:11px;font-family:'IBM Plex Mono',monospace;min-width:32px;text-align:right}
+
+/* MODULE CONFIG TABLE */
+.mod-table{width:100%;border-collapse:collapse;font-size:13px}
+.mod-table td,.mod-table th{padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+.mod-table th{font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;background:var(--bg4)}
+.mod-table tr:last-child td{border-bottom:none}
+.mod-chip{display:inline-block;background:rgba(77,142,255,0.1);border:1px solid rgba(77,142,255,0.2);color:var(--accent);border-radius:4px;padding:2px 8px;font-family:'IBM Plex Mono',monospace;font-size:11px}
+.mult-input{width:70px;height:28px;padding:0 8px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--bg);color:var(--text);font-size:12px;font-family:'IBM Plex Mono',monospace;text-align:center;outline:none}
+.mult-input:focus{border-color:var(--accent)}
+
+/* LANG CONFIG */
+.lang-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.lang-card{background:var(--bg4);border:1px solid var(--border);border-radius:var(--radius-lg);padding:14px 16px}
+.lang-card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.lang-name{font-size:13px;font-weight:500}
+.lang-sub{font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-top:1px}
+.lang-risk-row{display:flex;align-items:center;gap:6px;margin-top:8px}
+.mini-bar{flex:1;height:3px;background:rgba(255,255,255,0.06);border-radius:2px;overflow:hidden}
+.mini-fill{height:100%;border-radius:2px}
+
+/* LANG VIEW */
+.lang-view-card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-lg);padding:18px;margin-bottom:14px}
+.lang-view-head{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.lang-view-name{font-size:15px;font-weight:500}
+.lang-view-meta{font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace}
+.lang-badge-row{margin-left:auto;display:flex;gap:6px}
+.stack-bar{height:8px;border-radius:4px;overflow:hidden;display:flex;margin-bottom:12px}
+.mod-breakdown{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.mod-mini{background:var(--bg4);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.mod-mini-name{font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-bottom:6px}
+.mod-mini-bar{height:4px;border-radius:2px;overflow:hidden;display:flex;margin-bottom:6px}
+.mod-mini-badges{display:flex;gap:4px;flex-wrap:wrap}
+
+/* EDIT INLINE */
+.edit-wrap{display:flex;gap:4px;align-items:center}
+.edit-wrap .inp{flex:1;height:26px;font-size:12px}
+
+/* PAGE SECTIONS */
+.page-section{display:none}
+.page-section.active{display:block}
+
+/* EMPTY STATE */
+.empty{text-align:center;padding:60px 20px;color:var(--text3)}
+.empty-icon{font-size:32px;margin-bottom:12px;opacity:.4}
+.empty-text{font-size:13px}
+
+/* SCROLLBAR */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:rgba(99,147,255,0.4)}
+
+/* TOOLTIP */
+[title]{cursor:help}
+
+/* DIVIDER */
+.divider{height:1px;background:var(--border);margin:16px 0}
+
+.tag-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.schema-col{display:inline-flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--border2);border-radius:4px;padding:3px 9px;font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--text2)}
+.schema-col span{color:var(--text3)}
+.req{color:var(--accent);font-size:10px;font-weight:600}
+.opt{color:var(--text3);font-size:10px}
+.inline-add{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">
+    <div class="logo-dot"></div>
+    L10N OVERFLOW ANALYZER
+  </div>
+  <div class="topbar-sep"></div>
+  <div class="topbar-label">v2.0 · ZH-BASED</div>
+  <div class="topbar-right">
+    <span id="fileLabel" style="font-size:12px;color:var(--text3);font-family:'IBM Plex Mono',monospace">NO FILE LOADED</span>
+    <button class="btn btn-primary btn-sm" onclick="document.getElementById('fi').click()">上传文件</button>
+    <button class="btn btn-sm" onclick="loadDemo()">演示数据</button>
+    <input type="file" id="fi" accept=".xlsx,.xls,.csv" style="display:none">
+  </div>
+</div>
+
+<div class="body">
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div style="padding:16px 16px 8px">
+    <div style="font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;letter-spacing:.08em;margin-bottom:12px">NAVIGATION</div>
+    <div class="nav-item active" onclick="nav('upload',this)">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><path d="M8 2v8M5 5l3-3 3 3M3 11h10a1 1 0 011 1v1a1 1 0 01-1 1H3a1 1 0 01-1-1v-1a1 1 0 011-1z" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+      数据导入
+    </div>
+    <div class="nav-item" id="navSheetCfg" onclick="nav('sheetcfg',this)" style="display:none">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><rect x="1" y="3" width="14" height="10" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M5 3v10M9 3v10" stroke="currentColor" stroke-width="1.2"/><path d="M1 7h14" stroke="currentColor" stroke-width="1.2"/></svg>
+      Sheet 配置
+      <span id="sheetCfgBadge" style="margin-left:auto;font-size:10px;background:rgba(249,115,22,0.15);color:var(--high-text);border-radius:3px;padding:1px 5px;display:none">!</span>
+    </div>
+    <div class="nav-item" onclick="nav('aiclassify',this)">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="12" height="3" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="6.5" width="8" height="3" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="11" width="5" height="3" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>
+      文本分层分类
+      <span id="classifyBadge" style="margin-left:auto;font-size:10px;background:rgba(77,142,255,0.15);color:var(--accent);border-radius:3px;padding:1px 5px;display:none">NEW</span>
+    </div>
+    <div class="nav-item" onclick="nav('modules',this)">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="2" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="2" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/><rect x="9" y="9" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>
+      模块空间配置
+    </div>
+    <div class="nav-item" onclick="nav('langcfg',this)">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.2"/><path d="M8 2c-2 2-2 8 0 12M8 2c2 2 2 8 0 12M2 8h12" stroke="currentColor" stroke-width="1.2"/></svg>
+      语言膨胀率配置
+    </div>
+    <div class="nav-item" onclick="nav('table',this)">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/><path d="M2 6h12M6 6v8" stroke="currentColor" stroke-width="1.2"/></svg>
+      条目分析
+    </div>
+    <div class="nav-item" onclick="nav('langview',this)">
+      <svg class="nav-icon" viewBox="0 0 16 16" fill="none"><path d="M2 12V6l4-4 4 4 4-4v6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 12h12" stroke="currentColor" stroke-width="1.2"/></svg>
+      语言维度视图
+    </div>
+  </div>
+
+  <div class="divider" style="margin:8px 0"></div>
+
+  <div style="padding:0 16px">
+    <div style="font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;letter-spacing:.08em;margin-bottom:10px">RISK THRESHOLDS</div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+
+      <div style="display:flex;align-items:center;gap:6px">
+        <span class="badge badge-crit" style="width:58px;justify-content:center">极高风险</span>
+        <span style="font-size:11px;color:var(--text3)">&gt;</span>
+        <input id="th-crit" type="number" min="1" max="500" value="120"
+          style="width:52px;height:24px;padding:0 6px;border-radius:4px;border:1px solid var(--crit-border);background:var(--crit-bg);color:var(--crit-text);font-size:12px;font-family:'IBM Plex Mono',monospace;text-align:center;outline:none">
+        <span style="font-size:11px;color:var(--text3)">%</span>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:6px">
+        <span class="badge badge-high" style="width:58px;justify-content:center">高风险</span>
+        <span style="font-size:11px;color:var(--text3)">&gt;</span>
+        <input id="th-high" type="number" min="1" max="500" value="100"
+          style="width:52px;height:24px;padding:0 6px;border-radius:4px;border:1px solid var(--high-border);background:var(--high-bg);color:var(--high-text);font-size:12px;font-family:'IBM Plex Mono',monospace;text-align:center;outline:none">
+        <span style="font-size:11px;color:var(--text3)">%</span>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:6px">
+        <span class="badge badge-med" style="width:58px;justify-content:center">注意</span>
+        <span style="font-size:11px;color:var(--text3)">&gt;</span>
+        <input id="th-med" type="number" min="1" max="500" value="80"
+          style="width:52px;height:24px;padding:0 6px;border-radius:4px;border:1px solid var(--med-border);background:var(--med-bg);color:var(--med-text);font-size:12px;font-family:'IBM Plex Mono',monospace;text-align:center;outline:none">
+        <span style="font-size:11px;color:var(--text3)">%</span>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:6px">
+        <span class="badge badge-ok" style="width:58px;justify-content:center">安全</span>
+        <span style="font-size:11px;color:var(--text3);flex:1">≤ 注意阈值</span>
+      </div>
+
+      <button class="btn btn-primary" style="width:100%;margin-top:4px;height:30px;font-size:12px" onclick="applyThresholds()">应用阈值 →</button>
+    </div>
+  </div>
+
+  <div class="divider" style="margin:12px 0"></div>
+
+  <div style="padding:0 16px">
+    <div style="font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;letter-spacing:.08em;margin-bottom:10px">QUICK STATS</div>
+    <div id="sideStats" style="font-size:12px;color:var(--text3);line-height:2">— 暂无数据 —</div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- UPLOAD PAGE -->
+  <div id="page-upload" class="page-section active">
+    <div class="card">
+      <div class="card-title">数据文件导入</div>
+      <div class="upload-zone" onclick="document.getElementById('fi').click()">
+        <div class="upload-icon-wrap">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 4v12M8 8l4-4 4 4M5 17h14a1 1 0 011 1v1a1 1 0 01-1 1H5a1 1 0 01-1-1v-1a1 1 0 011-1z" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="upload-title">拖拽或点击上传 Excel / CSV</div>
+        <div class="upload-sub" style="margin-top:4px">支持 .xlsx · .xls · .csv</div>
+        <div class="upload-schema">
+          <div style="font-size:11px;color:var(--text3);margin-bottom:6px">必填列</div>
+          <div class="tag-row">
+            <span class="schema-col">string_id <span class="req">REQ</span></span>
+            <span class="schema-col">source_zh <span class="req">REQ</span></span>
+            <span class="schema-col">translated <span class="req">REQ</span></span>
+            <span class="schema-col">language <span class="req">REQ</span></span>
+            <span class="schema-col">module <span class="req">REQ</span></span>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin-top:10px;margin-bottom:6px">可选列</div>
+          <div class="tag-row">
+            <span class="schema-col">char_limit <span class="opt">OPT</span></span>
+            <span class="schema-col">context <span class="opt">OPT</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">支持的 module 类型</div>
+      <table class="mod-table">
+        <thead><tr><th>module 值</th><th>说明</th><th>默认空间倍数</th><th>适用文本类型</th></tr></thead>
+        <tbody>
+          <tr><td><span class="mod-chip">ui</span></td><td style="color:var(--text2)">UI 控件</td><td class="cell-mono">× 2.0</td><td style="color:var(--text3);font-size:12px">按钮、标签、菜单项</td></tr>
+          <tr><td><span class="mod-chip">title</span></td><td style="color:var(--text2)">页面标题</td><td class="cell-mono">× 2.5</td><td style="color:var(--text3);font-size:12px">弹窗/页面标题栏</td></tr>
+          <tr><td><span class="mod-chip">tooltip</span></td><td style="color:var(--text2)">提示框</td><td class="cell-mono">× 3.0</td><td style="color:var(--text3);font-size:12px">悬浮提示、说明文字</td></tr>
+          <tr><td><span class="mod-chip">body</span></td><td style="color:var(--text2)">正文</td><td class="cell-mono">× 4.0</td><td style="color:var(--text3);font-size:12px">通用段落文本</td></tr>
+          <tr><td><span class="mod-chip">story</span></td><td style="color:var(--text2)">剧情文本</td><td class="cell-mono">× 5.0</td><td style="color:var(--text3);font-size:12px">对话、剧情、旁白</td></tr>
+          <tr><td><span class="mod-chip">rule</span></td><td style="color:var(--text2)">规则说明</td><td class="cell-mono">× 5.0</td><td style="color:var(--text3);font-size:12px">规则文档、帮助文本</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SHEET CONFIG PAGE -->
+  <div id="page-sheetcfg" class="page-section">
+    <div class="card">
+      <div class="card-title">Sheet 配置
+        <span style="font-weight:300;color:var(--text3);font-size:11px;margin-left:6px">为每个 Sheet 独立配置列映射与语言，确认后合并为统一数据集</span>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap">
+        <div style="font-size:12px;color:var(--text3)" id="sheetCfgSummary"></div>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <button class="btn btn-sm" onclick="copyFirstSheetCfg()">复制第一个配置到全部 Sheet</button>
+          <button class="btn btn-primary" onclick="mergeAndProceed()" style="height:32px;padding:0 18px;font-size:13px;font-weight:500">合并数据 →</button>
+        </div>
+      </div>
+
+      <div id="sheetCardsWrap" style="display:flex;flex-direction:column;gap:12px"></div>
+    </div>
+  </div>
+
+  <!-- CLASSIFY PAGE -->
+  <div id="page-aiclassify" class="page-section">
+
+    <div class="card">
+      <div class="card-title">文本长度分层
+        <span style="font-weight:300;color:var(--text3);font-size:11px;margin-left:6px">按中文字符数自动分类，本地运算，10000条瞬间完成</span>
+      </div>
+
+      <div style="font-size:12px;color:var(--text3);margin-bottom:16px;line-height:1.9;padding:10px 14px;background:var(--bg4);border-radius:var(--radius);border:1px solid var(--border)">
+        规则从上往下匹配，字符数 <strong style="color:var(--text2)">≤ 上限</strong> 时归入该层。最后一行为兜底（无上限）。修改阈值或模块后点「预览分布」实时查看效果。
+      </div>
+
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+        <div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:5px;font-family:'IBM Plex Mono',monospace">中文源文列</div>
+          <select class="sel" id="aiColZh" style="width:150px" onchange="renderLenRulesTable()"></select>
+        </div>
+      </div>
+
+      <!-- 规则表 -->
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:4px">
+        <thead>
+          <tr>
+            <th style="padding:9px 12px;text-align:left;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--text3);background:var(--bg4);border-bottom:1px solid var(--border);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;width:140px">字符数上限</th>
+            <th style="padding:9px 12px;text-align:left;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--text3);background:var(--bg4);border-bottom:1px solid var(--border);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;width:150px">归入模块</th>
+            <th style="padding:9px 12px;text-align:left;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--text3);background:var(--bg4);border-bottom:1px solid var(--border);font-family:'IBM Plex Mono',monospace;text-transform:uppercase">典型文本类型</th>
+            <th style="padding:9px 12px;text-align:left;font-size:10px;font-weight:600;letter-spacing:.08em;color:var(--text3);background:var(--bg4);border-bottom:1px solid var(--border);font-family:'IBM Plex Mono',monospace;text-transform:uppercase;width:110px">预计条数</th>
+            <th style="padding:9px 12px;background:var(--bg4);border-bottom:1px solid var(--border);width:70px"></th>
+          </tr>
+        </thead>
+        <tbody id="lenRulesTbody"></tbody>
+      </table>
+
+      <!-- 添加规则行 -->
+      <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--border)">
+        <span style="font-size:12px;color:var(--text3)">≤</span>
+        <input class="inp" id="newLenMax" type="number" min="1" max="9999" placeholder="字符数" style="width:90px">
+        <span style="font-size:12px;color:var(--text3)">字时归入</span>
+        <select class="sel" id="newLenMod" style="width:130px"></select>
+        <input class="inp" id="newLenDesc" placeholder="典型类型说明" style="width:190px">
+        <button class="btn" onclick="addLenRule()">+ 添加层级</button>
+      </div>
+    </div>
+
+    <!-- 预览分布 -->
+    <div class="card" style="padding:16px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+        <div style="font-size:13px;font-weight:500">分布预览</div>
+        <button class="btn btn-sm" onclick="previewLenClassify()">刷新预览</button>
+        <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+          <select class="sel" id="prevFilterMod" onchange="filterPreview()" style="height:28px;font-size:12px;width:130px"><option value="">全部模块</option></select>
+          <input class="inp" id="prevSearch" placeholder="搜索文本..." oninput="filterPreview()" style="height:28px;font-size:12px;width:150px">
+        </div>
+      </div>
+      <div id="distBar" style="display:flex;height:10px;border-radius:5px;overflow:hidden;margin-bottom:10px;background:var(--border)"></div>
+      <div id="distLegend" style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text3);margin-bottom:14px"></div>
+      <div style="overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius)">
+        <table style="width:100%;border-collapse:collapse;font-size:12px">
+          <thead><tr>
+            <th style="padding:7px 10px;background:var(--bg4);border-bottom:1px solid var(--border);text-align:left;font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase">中文源文</th>
+            <th style="width:45px;padding:7px 10px;background:var(--bg4);border-bottom:1px solid var(--border);text-align:center;font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase">字数</th>
+            <th style="width:140px;padding:7px 10px;background:var(--bg4);border-bottom:1px solid var(--border);text-align:left;font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;text-transform:uppercase">分类结果</th>
+          </tr></thead>
+          <tbody id="prevTableBody"></tbody>
+        </table>
+      </div>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px" id="prevTableCount"></div>
+    </div>
+
+    <!-- 底部操作 -->
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px">
+      <button class="btn btn-primary" onclick="applyLenClassifyAndRun()" style="height:40px;padding:0 28px;font-size:13px;font-weight:500">
+        ▶ 应用分类并开始爆框分析
+      </button>
+      <span style="font-size:12px;color:var(--text3)">或</span>
+      <button class="btn" onclick="nav('table', document.querySelectorAll('.nav-item')[4])" style="height:40px">跳过，直接分析 →</button>
+    </div>
+
+  </div>
+
+  <!-- MODULES PAGE -->
+  <div id="page-modules" class="page-section">
+    <div class="card">
+      <div class="card-title">模块空间倍数配置 <span style="font-weight:300;color:var(--text3);font-size:11px;margin-left:4px">相对中文字符数的预留倍数</span></div>
+      <table class="mod-table" id="modTable">
+        <thead><tr><th>模块 Key</th><th>名称</th><th>说明</th><th>空间倍数（× 中文）</th><th>操作</th></tr></thead>
+        <tbody id="modTbody"></tbody>
+      </table>
+      <div class="inline-add">
+        <input class="inp" id="newModKey" placeholder="module key（如 skill）" style="width:150px">
+        <input class="inp" id="newModLabel" placeholder="名称（如 技能描述）" style="width:140px">
+        <input class="inp mult-input" id="newModMult" type="number" value="3" min="1" max="20" step="0.5" style="width:70px">
+        <span style="font-size:12px;color:var(--text3)">倍</span>
+        <button class="btn" onclick="addModule()">+ 添加模块</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Key 前缀 → 模块 自动识别规则
+        <span style="font-weight:300;color:var(--text3);font-size:11px;margin-left:4px">Key 包含以下关键词时自动归入对应模块，从上到下优先匹配，匹配不到走默认模块</span>
+      </div>
+      <table class="mod-table">
+        <thead><tr>
+          <th style="width:200px">Key 关键词（逗号分隔多个）</th>
+          <th style="width:140px">归入模块</th>
+          <th>示例 Key</th>
+          <th style="width:80px">匹配方式</th>
+          <th style="width:50px">操作</th>
+        </tr></thead>
+        <tbody id="rulesTbody"></tbody>
+      </table>
+      <div class="inline-add" style="flex-wrap:wrap">
+        <input class="inp" id="newRuleKeyword" placeholder="关键词，如 skill,ability" style="width:180px">
+        <select class="sel" id="newRuleMod" style="width:130px"></select>
+        <input class="inp" id="newRuleExample" placeholder="示例 Key（可选）" style="width:160px">
+        <select class="sel" id="newRuleMode" style="width:110px">
+          <option value="contains">包含</option>
+          <option value="startswith">前缀匹配</option>
+          <option value="endswith">后缀匹配</option>
+        </select>
+        <button class="btn" onclick="addRule()">+ 添加规则</button>
+        <button class="btn btn-primary btn-run" onclick="runAnalysis()" style="margin-left:auto">▶ 运行分析</button>
+      </div>
+      <div style="margin-top:12px;padding:10px 14px;background:var(--bg4);border-radius:var(--radius);border:1px solid var(--border);font-size:12px;color:var(--text3);line-height:1.8">
+        <strong style="color:var(--text2)">使用说明：</strong>
+        规则从上往下依次匹配，命中第一条即止。Key 不匹配任何规则时使用分析页的「默认模块」。
+        也可在文件里增加 <span class="mod-chip" style="font-size:10px">module</span> 列直接指定，列值优先级最高。
+      </div>
+    </div>
+  </div>
+
+  <!-- LANG CONFIG PAGE -->
+  <div id="page-langcfg" class="page-section">
+    <div class="card">
+      <div class="card-title">语言膨胀率 Benchmark <span style="font-weight:300;color:var(--text3);font-size:11px;margin-left:4px">相对中文字符数</span></div>
+      <table class="mod-table">
+        <thead><tr><th>语言</th><th>相对中文膨胀率（base）</th><th>浮动区间（±var）</th><th>UI 风险等级</th><th>说明</th></tr></thead>
+        <tbody id="langBenchBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- TABLE PAGE -->
+  <div id="page-table" class="page-section">
+
+    <!-- ANALYSIS CONTROL BAR -->
+    <div id="analysisBar" style="background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius-lg);padding:16px 20px;margin-bottom:16px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+        <div style="width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);flex-shrink:0"></div>
+        <div style="font-size:13px;font-weight:500" id="barFileLabel">请先上传语言包文件</div>
+        <div style="font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-left:8px" id="barRowLabel">—</div>
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap">
+
+        <!-- 列映射 -->
+        <div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:5px;font-family:'IBM Plex Mono',monospace;letter-spacing:.04em">KEY 列</div>
+          <select class="sel" id="colKey" style="width:120px"></select>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:5px;font-family:'IBM Plex Mono',monospace;letter-spacing:.04em">中文源文 列</div>
+          <select class="sel" id="colZh" style="width:120px"></select>
+        </div>
+        <div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:5px;font-family:'IBM Plex Mono',monospace;letter-spacing:.04em">译文 列</div>
+          <select class="sel" id="colTgt" style="width:120px"></select>
+        </div>
+
+        <div style="width:1px;height:36px;background:var(--border2);align-self:flex-end;margin:0 2px"></div>
+
+        <!-- 语种选择 -->
+        <div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:5px;font-family:'IBM Plex Mono',monospace;letter-spacing:.04em">目标语言</div>
+          <select class="sel" id="selLang" style="width:130px">
+            <option value="ru">俄语 RU</option>
+            <option value="de">德语 DE</option>
+            <option value="fr">法语 FR</option>
+            <option value="en">英语 EN</option>
+            <option value="ja">日语 JA</option>
+            <option value="ko">韩语 KO</option>
+            <option value="th">泰语 TH</option>
+            <option value="vi">越南语 VI</option>
+            <option value="es">西班牙语 ES</option>
+            <option value="pt">葡萄牙语 PT</option>
+            <option value="tr">土耳其语 TR</option>
+            <option value="id">印尼语 ID</option>
+            <option value="ar">阿拉伯语 AR</option>
+          </select>
+        </div>
+
+        <!-- 模块识别 -->
+        <div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:5px;font-family:'IBM Plex Mono',monospace;letter-spacing:.04em">未匹配时默认模块</div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <select class="sel" id="selModule" style="width:130px">
+              <option value="ui">UI 控件 ×2.0</option>
+              <option value="title">页面标题 ×2.5</option>
+              <option value="tooltip">提示框 ×3.0</option>
+              <option value="body" selected>正文 ×4.0</option>
+              <option value="story">剧情文本 ×5.0</option>
+              <option value="rule">规则说明 ×5.0</option>
+            </select>
+            <span id="ruleMatchBadge" style="font-size:11px;color:var(--ok-text);font-family:'IBM Plex Mono',monospace;white-space:nowrap"></span>
+          </div>
+        </div>
+
+        <div style="width:1px;height:36px;background:var(--border2);align-self:flex-end;margin:0 2px"></div>
+
+        <!-- 跳转配置 -->
+        <div style="display:flex;align-items:flex-end;gap:8px">
+          <button class="btn btn-ghost btn-sm" style="height:36px" onclick="nav('modules', document.querySelectorAll('.nav-item')[1])">模块倍数 →</button>
+          <button class="btn btn-ghost btn-sm" style="height:36px" onclick="nav('langcfg', document.querySelectorAll('.nav-item')[2])">膨胀率 →</button>
+          <button class="btn btn-primary" id="runBtn" onclick="runAnalysis()" style="height:36px;padding:0 22px;font-size:13px;font-weight:500;letter-spacing:.02em">
+            ▶ 开始分析
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="resultsArea" style="display:none">
+    <div class="metrics-row" id="metricsRow"></div>
+    <div class="card" style="padding:16px">
+      <div class="tbl-toolbar">
+        <input class="inp" id="searchBox" placeholder="搜索 Key / 文本..." style="width:200px" oninput="renderTable()">
+        <select class="sel" id="fLang" onchange="renderTable()"><option value="">全部语言</option></select>
+        <select class="sel" id="fRisk" onchange="renderTable()">
+          <option value="">全部风险</option>
+          <option value="极高风险">极高风险</option>
+          <option value="高风险">高风险</option>
+          <option value="注意">注意</option>
+          <option value="安全">安全</option>
+        </select>
+        <select class="sel" id="fMod" onchange="renderTable()"><option value="">全部模块</option></select>
+        <div style="position:relative;display:inline-block" id="exportMenuWrap">
+          <button class="btn btn-primary" onclick="toggleExportMenu()" style="display:flex;align-items:center;gap:6px">
+            ↓ 导出
+            <span style="font-size:10px;opacity:.7">▾</span>
+          </button>
+          <div id="exportMenu" style="display:none;position:absolute;top:calc(100% + 4px);right:0;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius-lg);min-width:160px;z-index:100;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.4)">
+            <div onclick="exportCSV();closeExportMenu()" style="padding:10px 14px;cursor:pointer;font-size:13px;color:var(--text2);display:flex;align-items:center;gap:8px;transition:background .12s" onmouseover="this.style.background='var(--bg4)'" onmouseout="this.style.background=''">
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--accent)">.CSV</span> 逗号分隔文件
+            </div>
+            <div style="height:1px;background:var(--border)"></div>
+            <div onclick="exportExcel();closeExportMenu()" style="padding:10px 14px;cursor:pointer;font-size:13px;color:var(--text2);display:flex;align-items:center;gap:8px;transition:background .12s" onmouseover="this.style.background='var(--bg4)'" onmouseout="this.style.background=''">
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--ok-text)">.XLSX</span> Excel 工作簿
+            </div>
+            <div style="height:1px;background:var(--border)"></div>
+            <div onclick="exportExcelColored();closeExportMenu()" style="padding:10px 14px;cursor:pointer;font-size:13px;color:var(--text2);display:flex;align-items:center;gap:8px;transition:background .12s" onmouseover="this.style.background='var(--bg4)'" onmouseout="this.style.background=''">
+              <span style="font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--med-text)">.XLSX</span> Excel 带颜色标注
+            </div>
+          </div>
+        </div>
+        <span id="rowCount" style="font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-left:auto"></span>
+      </div>
+      <div class="tbl-wrap">
+        <div class="tbl-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:120px">String Key</th>
+                <th style="width:150px">中文源文</th>
+                <th style="width:200px">译文 <span style="font-weight:300;opacity:.6">(可编辑)</span></th>
+                <th style="width:50px">语言</th>
+                <th style="width:55px">模块</th>
+                <th style="width:45px">中文长</th>
+                <th style="width:45px">译文长</th>
+                <th style="width:50px">预留</th>
+                <th style="width:110px">占用率</th>
+                <th style="width:80px">风险</th>
+                <th style="width:50px"></th>
+              </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    </div><!-- /resultsArea -->
+  </div>
+
+  <!-- LANG VIEW PAGE -->
+  <div id="page-langview" class="page-section">
+    <div id="langViewContent"><div class="empty"><div class="empty-icon">◎</div><div class="empty-text">请先运行分析</div></div></div>
+  </div>
+
+</div><!-- /main -->
+</div><!-- /body -->
+</div><!-- /app -->
+
+<script>
+const LANG_DATA = [
+  {code:'de', name:'德语',  nameEn:'German',   mult:1.70, var:0.10, uiRisk:'极高', note:'相对中文 +60%~+80%'},
+  {code:'fr', name:'法语',  nameEn:'French',   mult:1.50, var:0.10, uiRisk:'高',   note:'相对中文 +40%~+60%'},
+  {code:'en', name:'英语',  nameEn:'English',  mult:1.30, var:0.10, uiRisk:'中',   note:'相对中文 +20%~+40%'},
+  {code:'th', name:'泰语',  nameEn:'Thai',     mult:1.25, var:0.05, uiRisk:'中',   note:'相对中文 +20%~+30%'},
+  {code:'vi', name:'越南语',nameEn:'Vietnamese',mult:1.35, var:0.05, uiRisk:'中高', note:'相对中文 +30%~+40%'},
+  {code:'ko', name:'韩语',  nameEn:'Korean',   mult:1.15, var:0.05, uiRisk:'低',   note:'相对中文 +10%~+20%'},
+  {code:'ja', name:'日语',  nameEn:'Japanese', mult:1.00, var:0.10, uiRisk:'低',   note:'相对中文 -10%~+10%'},
+  {code:'es', name:'西班牙语',nameEn:'Spanish',mult:1.45, var:0.08, uiRisk:'高',   note:'相对中文 +35%~+55%'},
+  {code:'pt', name:'葡萄牙语',nameEn:'Portuguese',mult:1.45, var:0.08, uiRisk:'高', note:'相对中文 +35%~+55%'},
+  {code:'ru', name:'俄语',  nameEn:'Russian',  mult:1.40, var:0.10, uiRisk:'中高', note:'相对中文 +30%~+50%'},
+  {code:'tr', name:'土耳其语',nameEn:'Turkish',mult:1.50, var:0.10, uiRisk:'高',   note:'相对中文 +40%~+60%'},
+  {code:'id', name:'印尼语',nameEn:'Indonesian',mult:1.50, var:0.10, uiRisk:'高',  note:'相对中文 +40%~+60%'},
+  {code:'ar', name:'阿拉伯语',nameEn:'Arabic', mult:1.10, var:0.08, uiRisk:'低',   note:'相对中文 +5%~+20%，但RTL'},
+];
+
+const DEFAULT_MODULES = {
+  ui:      {label:'UI 控件',   mult:2.0, desc:'按钮、标签、菜单'},
+  title:   {label:'页面标题',  mult:2.5, desc:'弹窗/页面标题栏'},
+  tooltip: {label:'提示框',    mult:3.0, desc:'悬浮提示文字'},
+  skill:   {label:'技能描述',  mult:3.5, desc:'技能/能力说明文本'},
+  item:    {label:'道具名称',  mult:2.0, desc:'道具/物品名称'},
+  body:    {label:'正文',      mult:4.0, desc:'通用段落文本'},
+  story:   {label:'剧情文本',  mult:5.0, desc:'对话、剧情、旁白'},
+  rule:    {label:'规则说明',  mult:5.0, desc:'规则/帮助文档'},
+  sys:     {label:'系统提示',  mult:3.0, desc:'系统消息、错误提示'},
+};
+
+// 前缀映射规则 [{keywords:['ui','btn'], mod:'ui', mode:'contains', example:'ui_btn_confirm'}, ...]
+let mappingRules = [
+  {keywords:['ui_','btn_','button','label','menu','tab_','icon_'], mod:'ui',    mode:'startswith', example:'ui_btn_confirm'},
+  {keywords:['title_','header_'],                                  mod:'title', mode:'startswith', example:'title_shop'},
+  {keywords:['tooltip_','tip_','hint_'],                           mod:'tooltip',mode:'startswith',example:'tooltip_skill01'},
+  {keywords:['skill_','ability_','passive_'],                      mod:'skill', mode:'startswith', example:'skill_fireball_desc'},
+  {keywords:['item_','equip_','weapon_','prop_'],                  mod:'item',  mode:'startswith', example:'item_sword_name'},
+  {keywords:['story_','dialog_','npc_','cutscene_'],               mod:'story', mode:'startswith', example:'story_ch1_01'},
+  {keywords:['rule_','help_','guide_','manual_'],                  mod:'rule',  mode:'startswith', example:'rule_arena_01'},
+  {keywords:['sys_','error_','notice_','alert_','msg_'],           mod:'sys',   mode:'startswith', example:'sys_error_network'},
+];
+
+let modules = JSON.parse(JSON.stringify(DEFAULT_MODULES));
+let langMap = {};
+LANG_DATA.forEach(l => langMap[l.code] = {...l});
+
+let rawRows = [];
+let analyzed = [];
+
+function getLang(code) {
+  const k = code.toLowerCase().trim();
+  return langMap[k] || {code:k, name:k.toUpperCase(), mult:2.0, var:0.15, uiRisk:'中', note:''};
+}
+function detectModByKey(keyStr) {
+  const k = String(keyStr || '').toLowerCase();
+  for (const rule of mappingRules) {
+    for (const kw of rule.keywords) {
+      const kwl = kw.toLowerCase().trim();
+      if (!kwl) continue;
+      if (rule.mode === 'startswith' && k.startsWith(kwl)) return rule.mod;
+      if (rule.mode === 'endswith'   && k.endsWith(kwl))   return rule.mod;
+      if (rule.mode === 'contains'   && k.includes(kwl))   return rule.mod;
+    }
+  }
+  return null;
+}
+
+function getMod(key) {
+  const k = (key||'body').toLowerCase().trim();
+  return modules[k] || {label:k, mult:3.0};
+}
+
+function renderRulesTable() {
+  const modOpts = Object.entries(modules).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
+  document.getElementById('newRuleMod').innerHTML = modOpts;
+  document.getElementById('rulesTbody').innerHTML = mappingRules.map((r,i) => `
+    <tr>
+      <td>
+        <input class="inp" value="${r.keywords.join(', ')}" style="width:100%;height:26px;font-size:12px"
+          onchange="mappingRules[${i}].keywords=this.value.split(',').map(s=>s.trim()).filter(Boolean)">
+      </td>
+      <td>
+        <select class="sel" style="width:120px;height:26px;font-size:12px"
+          onchange="mappingRules[${i}].mod=this.value">
+          ${Object.entries(modules).map(([k,v])=>`<option value="${k}"${k===r.mod?' selected':''}>${v.label}</option>`).join('')}
+        </select>
+      </td>
+      <td style="color:var(--text3);font-size:12px">${r.example||''}</td>
+      <td>
+        <select class="sel" style="width:100px;height:26px;font-size:12px"
+          onchange="mappingRules[${i}].mode=this.value">
+          <option value="contains"${r.mode==='contains'?' selected':''}>包含</option>
+          <option value="startswith"${r.mode==='startswith'?' selected':''}>前缀匹配</option>
+          <option value="endswith"${r.mode==='endswith'?' selected':''}>后缀匹配</option>
+        </select>
+      </td>
+      <td>
+        <button class="btn btn-ghost btn-sm" onclick="mappingRules.splice(${i},1);renderRulesTable()">✕</button>
+        ${i>0?`<button class="btn btn-ghost btn-sm" onclick="[mappingRules[${i}],mappingRules[${i-1}]]=[mappingRules[${i-1}],mappingRules[${i}]];renderRulesTable()">↑</button>`:''}
+      </td>
+    </tr>
+  `).join('');
+}
+
+function addRule() {
+  const kw  = document.getElementById('newRuleKeyword').value.trim();
+  const mod = document.getElementById('newRuleMod').value;
+  const ex  = document.getElementById('newRuleExample').value.trim();
+  const mode= document.getElementById('newRuleMode').value;
+  if (!kw) return;
+  mappingRules.push({keywords: kw.split(',').map(s=>s.trim()).filter(Boolean), mod, mode, example:ex});
+  document.getElementById('newRuleKeyword').value = '';
+  document.getElementById('newRuleExample').value = '';
+  renderRulesTable();
+}
+
+
+let THRESHOLDS = { med: 80, high: 100, crit: 120 };
+
+function applyThresholds() {
+  const med  = parseFloat(document.getElementById('th-med').value)  || 80;
+  const high = parseFloat(document.getElementById('th-high').value) || 100;
+  const crit = parseFloat(document.getElementById('th-crit').value) || 120;
+  if (med >= high || high >= crit) {
+    alert('阈值须满足：注意 < 高风险 < 极高风险');
+    return;
+  }
+  THRESHOLDS = { med, high, crit };
+  if (analyzed.length) {
+    analyzed = analyzed.map(r => {
+      const risk = getRisk(r.ratio);
+      return {...r, risk};
+    });
+    renderMetrics();
+    renderTable();
+    renderLangView();
+    updateSideStats();
+  }
+}
+
+function getRisk(ratio) {
+  const pct = ratio * 100;
+  if (pct <= THRESHOLDS.med)  return {label:'安全',    cls:'badge-ok',   barColor:'#4ade80', order:3};
+  if (pct <= THRESHOLDS.high) return {label:'注意',    cls:'badge-med',  barColor:'#facc15', order:2};
+  if (pct <= THRESHOLDS.crit) return {label:'高风险',  cls:'badge-high', barColor:'#fb923c', order:1};
+  return                             {label:'极高风险',cls:'badge-crit', barColor:'#f87171', order:0};
+}
+
+function computeRow(r) {
+  const zhLen = (r.source_zh || '').length;
+  const tgtLen = (r.translated || '').length;
+  const lang = (r.language || '').toLowerCase().trim();
+  const mod = (r.module || 'body').toLowerCase().trim();
+  const ldata = getLang(lang);
+  const mdata = getMod(mod);
+  const charLimit = parseInt(r.char_limit) || null;
+  const space = charLimit || Math.round(zhLen * mdata.mult);
+  const ratio = space > 0 ? tgtLen / space : 0;
+  const risk = getRisk(ratio);
+  return {...r, zhLen, tgtLen, lang, mod, space, ratio, risk, ldata, mdata};
+}
+
+function renderModuleConfig() {
+  document.getElementById('modTbody').innerHTML = Object.entries(modules).map(([k,v]) => `
+    <tr>
+      <td><span class="mod-chip">${k}</span></td>
+      <td style="color:var(--text2)">${v.label}</td>
+      <td style="color:var(--text3);font-size:12px">${v.desc||''}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input class="mult-input" type="number" min="1" max="20" step="0.5" value="${v.mult}"
+            onchange="modules['${k}'].mult=parseFloat(this.value)||2" style="width:65px">
+          <span style="font-size:12px;color:var(--text3)">×</span>
+        </div>
+      </td>
+      <td><button class="btn btn-ghost btn-sm" onclick="deleteModule('${k}')">移除</button></td>
+    </tr>
+  `).join('');
+  renderRulesTable();
+}
+
+function deleteModule(k) {
+  if(Object.keys(modules).length <= 1) return;
+  delete modules[k];
+  renderModuleConfig();
+}
+
+function addModule() {
+  const key = document.getElementById('newModKey').value.trim().toLowerCase().replace(/\s+/g,'_');
+  const label = document.getElementById('newModLabel').value.trim();
+  const mult = parseFloat(document.getElementById('newModMult').value) || 3;
+  if (!key || !label) return;
+  modules[key] = {label, mult, desc:'自定义模块'};
+  document.getElementById('newModKey').value = '';
+  document.getElementById('newModLabel').value = '';
+  renderModuleConfig();
+}
+
+function renderLangBench() {
+  const riskBadge = r => ({
+    '极高':'<span class="badge badge-crit">极高</span>',
+    '高':   '<span class="badge badge-high">高</span>',
+    '中高': '<span class="badge badge-high">中高</span>',
+    '中':   '<span class="badge badge-med">中</span>',
+    '低':   '<span class="badge badge-ok">低</span>',
+  }[r] || r);
+
+  document.getElementById('langBenchBody').innerHTML = LANG_DATA.map(l => `
+    <tr>
+      <td style="color:var(--text)">
+        <div style="font-weight:500">${l.name}</div>
+        <div style="font-size:11px;color:var(--text3)">${l.nameEn}</div>
+      </td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          <input class="mult-input" type="number" min="0.5" max="5" step="0.05"
+            value="${l.mult.toFixed(2)}"
+            onchange="langMap['${l.code}'].mult=parseFloat(this.value)||1"
+            style="width:65px"> ×
+          <span style="font-size:11px;color:var(--text3)">${l.note}</span>
+        </div>
+      </td>
+      <td>
+        <input class="mult-input" type="number" min="0" max="1" step="0.01"
+          value="${l.var.toFixed(2)}"
+          onchange="langMap['${l.code}'].var=parseFloat(this.value)||0.1"
+          style="width:55px"> ±
+      </td>
+      <td>${riskBadge(l.uiRisk)}</td>
+      <td style="font-size:11px;color:var(--text3)">${l.code==='ar'?'注意 RTL 布局':''}</td>
+    </tr>
+  `).join('');
+}
+
+function renderMetrics() {
+  const total = analyzed.length;
+  const crit = analyzed.filter(r=>r.risk.label==='极高风险').length;
+  const high = analyzed.filter(r=>r.risk.label==='高风险').length;
+  const ids = new Set(analyzed.map(r=>r.string_id)).size;
+  document.getElementById('metricsRow').innerHTML = `
+    <div class="metric"><div class="metric-label">TOTAL ENTRIES</div><div class="metric-val">${total}</div></div>
+    <div class="metric"><div class="metric-label">STRING COUNT</div><div class="metric-val">${ids}</div></div>
+    <div class="metric"><div class="metric-label">CRITICAL RISK</div><div class="metric-val c-crit">${crit}</div></div>
+    <div class="metric"><div class="metric-label">HIGH RISK</div><div class="metric-val c-high">${high}</div></div>
+  `;
+}
+
+function getFiltered() {
+  const q = (document.getElementById('searchBox')?.value||'').toLowerCase();
+  const lang = document.getElementById('fLang')?.value||'';
+  const risk = document.getElementById('fRisk')?.value||'';
+  const mod = document.getElementById('fMod')?.value||'';
+  return analyzed.filter(r => {
+    if (q && !String(r.string_id||'').toLowerCase().includes(q)
+           && !(r.source_zh||'').toLowerCase().includes(q)
+           && !(r.translated||'').toLowerCase().includes(q)) return false;
+    if (lang && r.lang !== lang) return false;
+    if (risk && r.risk.label !== risk) return false;
+    if (mod && r.mod !== mod) return false;
+    return true;
+  });
+}
+
+function renderTable() {
+  const rows = getFiltered().sort((a,b) => a.risk.order - b.risk.order);
+  const langs = [...new Set(analyzed.map(r=>r.lang))].sort();
+  const mods = [...new Set(analyzed.map(r=>r.mod))].sort();
+
+  const fLang = document.getElementById('fLang');
+  const curLang = fLang.value;
+  fLang.innerHTML = '<option value="">全部语言</option>' + langs.map(l=>`<option value="${l}"${l===curLang?' selected':''}>${l}</option>`).join('');
+
+  const fMod = document.getElementById('fMod');
+  const curMod = fMod.value;
+  fMod.innerHTML = '<option value="">全部模块</option>' + mods.map(m=>`<option value="${m}"${m===curMod?' selected':''}>${m}</option>`).join('');
+
+  document.getElementById('rowCount').textContent = `${rows.length} / ${analyzed.length} rows`;
+
+  const body = document.getElementById('tableBody');
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:40px;color:var(--text3)">暂无匹配数据</td></tr>';
+    return;
+  }
+
+  body.innerHTML = rows.map(r => {
+    const pct = Math.round(r.ratio * 100);
+    const bw = Math.min(100, pct);
+    const idx = analyzed.indexOf(r);
+    const barColor = r.ratio <= 0.80 ? '#4ade80' : r.ratio <= 1.00 ? '#facc15' : r.ratio <= 1.20 ? '#fb923c' : '#f87171';
+    return `<tr id="row-${idx}">
+      <td class="cell-mono cell-truncate" title="${r.string_id||''}">${r.string_id||''}</td>
+      <td class="cell-truncate" title="${r.source_zh||''}" style="color:var(--text2)">${r.source_zh||''}</td>
+      <td id="tgt-cell-${idx}" style="color:var(--text2)">${r.translated||''}</td>
+      <td class="cell-mono">${r.lang}</td>
+      <td><span class="mod-chip" style="font-size:10px;padding:1px 6px">${r.mod}</span></td>
+      <td class="cell-mono" style="text-align:center">${r.zhLen}</td>
+      <td class="cell-mono" id="tgtlen-${idx}" style="text-align:center">${r.tgtLen}</td>
+      <td class="cell-mono" style="text-align:center">${r.space}</td>
+      <td>
+        <div class="bar-wrap">
+          <div class="bar-track"><div class="bar-fill" style="width:${bw}%;background:${barColor}"></div></div>
+          <span class="bar-pct" style="color:${barColor}">${pct}%</span>
+        </div>
+      </td>
+      <td><span class="badge ${r.risk.cls}" id="badge-${idx}">${r.risk.label}</span></td>
+      <td><button class="btn btn-ghost btn-sm" onclick="editRow(${idx})">编辑</button></td>
+    </tr>`;
+  }).join('');
+}
+
+function editRow(idx) {
+  const r = analyzed[idx];
+  const cell = document.getElementById(`tgt-cell-${idx}`);
+  if (cell.querySelector('input')) return;
+  cell.innerHTML = `<div class="edit-wrap">
+    <input class="inp" value="${(r.translated||'').replace(/"/g,'&quot;')}" id="ei-${idx}" style="flex:1;height:26px;font-size:12px">
+    <button class="btn btn-primary btn-sm" onclick="saveRow(${idx})">✓</button>
+    <button class="btn btn-ghost btn-sm" onclick="cancelEdit(${idx})">✕</button>
+  </div>`;
+  document.getElementById(`ei-${idx}`).focus();
+}
+
+function saveRow(idx) {
+  const val = document.getElementById(`ei-${idx}`).value;
+  analyzed[idx] = {...analyzed[idx], translated: val};
+  analyzed[idx] = computeRow(analyzed[idx]);
+  const r = analyzed[idx];
+  const pct = Math.round(r.ratio * 100);
+  const bw = Math.min(100, pct);
+  const barColor = r.ratio <= 0.80 ? '#4ade80' : r.ratio <= 1.00 ? '#facc15' : r.ratio <= 1.20 ? '#fb923c' : '#f87171';
+  document.getElementById(`tgt-cell-${idx}`).textContent = val;
+  document.getElementById(`tgtlen-${idx}`).textContent = r.tgtLen;
+  const badge = document.getElementById(`badge-${idx}`);
+  badge.className = `badge ${r.risk.cls}`;
+  badge.textContent = r.risk.label;
+  renderMetrics(); updateSideStats();
+}
+
+function cancelEdit(idx) {
+  document.getElementById(`tgt-cell-${idx}`).textContent = analyzed[idx].translated || '';
+}
+
+function renderLangView() {
+  const langs = [...new Set(analyzed.map(r=>r.lang))].sort();
+  document.getElementById('langViewContent').innerHTML = langs.map(lang => {
+    const rows = analyzed.filter(r=>r.lang===lang);
+    const ldata = getLang(lang);
+    const crit = rows.filter(r=>r.risk.label==='极高风险').length;
+    const high = rows.filter(r=>r.risk.label==='高风险').length;
+    const med  = rows.filter(r=>r.risk.label==='注意').length;
+    const ok   = rows.filter(r=>r.risk.label==='安全').length;
+    const total = rows.length;
+    const critP = Math.round(crit/total*100), highP = Math.round(high/total*100);
+    const medP  = Math.round(med/total*100),  okP   = Math.round(ok/total*100);
+
+    const byMod = {};
+    rows.forEach(r => {
+      if (!byMod[r.mod]) byMod[r.mod] = {crit:0,high:0,med:0,ok:0};
+      const k = r.risk.label==='极高风险'?'crit':r.risk.label==='高风险'?'high':r.risk.label==='注意'?'med':'ok';
+      byMod[r.mod][k]++;
+    });
+
+    const modHtml = Object.entries(byMod).map(([m,v]) => {
+      const mt = v.crit+v.high+v.med+v.ok;
+      const cp=Math.round(v.crit/mt*100), hp=Math.round(v.high/mt*100), mp=Math.round(v.med/mt*100), op=Math.round(v.ok/mt*100);
+      return `<div class="mod-mini">
+        <div class="mod-mini-name">${m}</div>
+        <div class="mod-mini-bar">
+          <div style="width:${cp}%;background:#f87171"></div>
+          <div style="width:${hp}%;background:#fb923c"></div>
+          <div style="width:${mp}%;background:#facc15"></div>
+          <div style="width:${op}%;background:#4ade80"></div>
+        </div>
+        <div class="mod-mini-badges">
+          ${v.crit?`<span class="badge badge-crit" style="font-size:10px;padding:1px 5px">${v.crit}</span>`:''}
+          ${v.high?`<span class="badge badge-high" style="font-size:10px;padding:1px 5px">${v.high}</span>`:''}
+          ${v.med ?`<span class="badge badge-med"  style="font-size:10px;padding:1px 5px">${v.med}</span>`:''}
+          <span class="badge badge-ok" style="font-size:10px;padding:1px 5px">${v.ok}</span>
+        </div>
+      </div>`;
+    }).join('');
+
+    return `<div class="lang-view-card">
+      <div class="lang-view-head">
+        <div>
+          <div class="lang-view-name">${ldata.name} <span style="font-size:12px;color:var(--text3)">${lang.toUpperCase()}</span></div>
+          <div class="lang-view-meta">相对中文 ×${ldata.mult.toFixed(2)} (±${ldata.var.toFixed(2)}) · ${total} 条</div>
+        </div>
+        <div class="lang-badge-row">
+          ${crit?`<span class="badge badge-crit">${crit} 极高</span>`:''}
+          ${high?`<span class="badge badge-high">${high} 高</span>`:''}
+          ${med ?`<span class="badge badge-med">${med} 注意</span>`:''}
+          <span class="badge badge-ok">${ok} 安全</span>
+        </div>
+      </div>
+      <div class="stack-bar">
+        <div style="width:${critP}%;background:#f87171"></div>
+        <div style="width:${highP}%;background:#fb923c"></div>
+        <div style="width:${medP}%;background:#facc15"></div>
+        <div style="width:${okP}%;background:#4ade80"></div>
+      </div>
+      <div class="mod-breakdown">${modHtml}</div>
+    </div>`;
+  }).join('');
+}
+
+function updateSideStats() {
+  const total = analyzed.length;
+  const crit = analyzed.filter(r=>r.risk.label==='极高风险').length;
+  const high = analyzed.filter(r=>r.risk.label==='高风险').length;
+  const langs = new Set(analyzed.map(r=>r.lang)).size;
+  document.getElementById('sideStats').innerHTML = total ? `
+    <div style="display:flex;justify-content:space-between"><span>总条目</span><span style="color:var(--text2)">${total}</span></div>
+    <div style="display:flex;justify-content:space-between"><span>语言数</span><span style="color:var(--text2)">${langs}</span></div>
+    <div style="display:flex;justify-content:space-between"><span style="color:var(--crit-text)">极高风险</span><span style="color:var(--crit-text)">${crit}</span></div>
+    <div style="display:flex;justify-content:space-between"><span style="color:var(--high-text)">高风险</span><span style="color:var(--high-text)">${high}</span></div>
+  ` : '— 暂无数据 —';
+}
+
+function toggleExportMenu() {
+  const m = document.getElementById('exportMenu');
+  m.style.display = m.style.display === 'none' ? 'block' : 'none';
+}
+function closeExportMenu() {
+  document.getElementById('exportMenu').style.display = 'none';
+}
+document.addEventListener('click', e => {
+  if (!document.getElementById('exportMenuWrap')?.contains(e.target)) closeExportMenu();
+});
+
+function getExportRows() {
+  return getFiltered().sort((a,b) => a.risk.order - b.risk.order);
+}
+
+function exportCSV() {
+  const rows = getExportRows();
+  const h = ['string_id','source_zh','translated','language','module','zh_len','tgt_len','space','usage_pct','risk'];
+  const lines = [h.join(','), ...rows.map(r => [
+    `"${(r.string_id||'').replace(/"/g,'""')}"`,
+    `"${(r.source_zh||'').replace(/"/g,'""')}"`,
+    `"${(r.translated||'').replace(/"/g,'""')}"`,
+    r.lang, r.mod, r.zhLen, r.tgtLen, r.space,
+    Math.round(r.ratio*100)+'%', r.risk.label
+  ].join(','))];
+  const blob = new Blob(['\uFEFF'+lines.join('\n')], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'overflow_risk_report.csv'; a.click();
+}
+
+function exportExcel() {
+  const rows = getExportRows();
+  const data = [
+    ['String ID','中文源文','译文','语言','模块','中文字数','译文字数','预留空间','占用率%','风险等级'],
+    ...rows.map(r => [
+      r.string_id||'', r.source_zh||'', r.translated||'',
+      r.lang, r.mod, r.zhLen, r.tgtLen, r.space,
+      Math.round(r.ratio*100), r.risk.label
+    ])
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  // 列宽
+  ws['!cols'] = [
+    {wch:22},{wch:30},{wch:40},{wch:8},{wch:10},
+    {wch:8},{wch:8},{wch:8},{wch:8},{wch:10}
+  ];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '爆框风险报告');
+  XLSX.writeFile(wb, 'overflow_risk_report.xlsx');
+}
+
+function exportExcelColored() {
+  const rows = getExportRows();
+  const RISK_FILLS = {
+    '极高风险': { fgColor: { rgb: 'FFF2CCCC' } },
+    '高风险':   { fgColor: { rgb: 'FFFCE8D5' } },
+    '注意':     { fgColor: { rgb: 'FFFFF9D6' } },
+    '安全':     { fgColor: { rgb: 'FFE8F5E9' } },
+  };
+  const RISK_FONTS = {
+    '极高风险': { color: { rgb: 'FF9B1C1C' }, bold: true },
+    '高风险':   { color: { rgb: 'FF7C2D12' }, bold: true },
+    '注意':     { color: { rgb: 'FF713F12' } },
+    '安全':     { color: { rgb: 'FF14532D' } },
+  };
+
+  const headers = ['String ID','中文源文','译文','语言','模块','中文字数','译文字数','预留空间','占用率%','风险等级'];
+  const ws = {};
+  const range = { s: {r:0,c:0}, e: {r:rows.length, c:headers.length-1} };
+
+  // Header row
+  headers.forEach((h, c) => {
+    const cell = { v: h, t: 's', s: {
+      font: { bold: true, color: { rgb: 'FF1E3A5F' } },
+      fill: { fgColor: { rgb: 'FFD6E4F7' } },
+      alignment: { horizontal: 'center' },
+      border: { bottom: { style: 'thin', color: { rgb: 'FF9BB5D5' } } }
+    }};
+    ws[XLSX.utils.encode_cell({r:0,c})] = cell;
+  });
+
+  // Data rows
+  rows.forEach((r, ri) => {
+    const rowData = [
+      r.string_id||'', r.source_zh||'', r.translated||'',
+      r.lang, r.mod, r.zhLen, r.tgtLen, r.space,
+      Math.round(r.ratio*100), r.risk.label
+    ];
+    const fill = RISK_FILLS[r.risk.label] || {};
+    const riskFont = RISK_FONTS[r.risk.label] || {};
+    const rowIdx = ri + 1;
+
+    rowData.forEach((v, c) => {
+      const isRiskCol = c === 9;
+      const isNumCol = c >= 5 && c <= 8;
+      const cell = {
+        v,
+        t: typeof v === 'number' ? 'n' : 's',
+        s: {
+          fill,
+          font: isRiskCol ? riskFont : { color: { rgb: 'FF1A2B45' } },
+          alignment: isNumCol || isRiskCol ? { horizontal: 'center' } : { horizontal: 'left', wrapText: c <= 2 },
+          border: {
+            bottom: { style: 'thin', color: { rgb: 'FFD6E0EE' } },
+            right:  { style: 'thin', color: { rgb: 'FFD6E0EE' } }
+          }
+        }
+      };
+      ws[XLSX.utils.encode_cell({r: rowIdx, c})] = cell;
+    });
+  });
+
+  ws['!ref'] = XLSX.utils.encode_range(range);
+  ws['!cols'] = [
+    {wch:22},{wch:28},{wch:40},{wch:8},{wch:10},
+    {wch:8},{wch:8},{wch:8},{wch:8},{wch:10}
+  ];
+
+  // 汇总 sheet
+  const summary = buildSummarySheet(rows);
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '条目明细');
+  XLSX.utils.book_append_sheet(wb, summary, '风险汇总');
+  XLSX.writeFile(wb, 'overflow_risk_report_colored.xlsx');
+}
+
+function buildSummarySheet(rows) {
+  const langs = [...new Set(rows.map(r=>r.lang))].sort();
+  const riskLabels = ['极高风险','高风险','注意','安全'];
+  const data = [
+    ['语言','总条数','极高风险','高风险','注意','安全','极高+高风险占比'],
+    ...langs.map(lang => {
+      const lr = rows.filter(r=>r.lang===lang);
+      const crit = lr.filter(r=>r.risk.label==='极高风险').length;
+      const high = lr.filter(r=>r.risk.label==='高风险').length;
+      const med  = lr.filter(r=>r.risk.label==='注意').length;
+      const ok   = lr.filter(r=>r.risk.label==='安全').length;
+      const pct  = lr.length ? Math.round((crit+high)/lr.length*100)+'%' : '0%';
+      return [lang, lr.length, crit, high, med, ok, pct];
+    }),
+    [],
+    ['模块','总条数','极高风险','高风险','注意','安全'],
+    ...[...new Set(rows.map(r=>r.mod))].sort().map(mod => {
+      const mr = rows.filter(r=>r.mod===mod);
+      return [
+        modules[mod]?.label||mod, mr.length,
+        mr.filter(r=>r.risk.label==='极高风险').length,
+        mr.filter(r=>r.risk.label==='高风险').length,
+        mr.filter(r=>r.risk.label==='注意').length,
+        mr.filter(r=>r.risk.label==='安全').length,
+      ];
+    })
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  ws['!cols'] = [{wch:14},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:14}];
+  return ws;
+}
+
+
+function nav(page, el) {
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.page-section').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+}
+
+function populateColSelects(rows) {
+  if (!rows.length) return;
+  const keys = Object.keys(rows[0]);
+  const selIds = ['colKey','colZh','colTgt'];
+  const guessKey  = keys.find(k => /key|id|string/i.test(k)) || keys[0];
+  const guessZh   = keys.find(k => /zh|chinese|source|中文|源/i.test(k)) || keys[Math.min(1,keys.length-1)];
+  const guessTgt  = keys.find(k => /tgt|target|translated|译|ru|de|fr|en|ja|ko/i.test(k)) || keys[Math.min(2,keys.length-1)];
+  selIds.forEach(id => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = keys.map(k => `<option value="${k}">${k}</option>`).join('');
+  });
+  document.getElementById('colKey').value  = guessKey;
+  document.getElementById('colZh').value   = guessZh;
+  document.getElementById('colTgt').value  = guessTgt;
+}
+
+function afterLoad(filename) {
+  document.getElementById('fileLabel').textContent = filename;
+  document.getElementById('barFileLabel').textContent = filename;
+  document.getElementById('barRowLabel').textContent = rawRows.length + ' 条数据已就绪 · 请先完成文本分层分类，再开始爆框分析';
+  document.getElementById('resultsArea').style.display = 'none';
+  document.getElementById('runBtn').textContent = '▶ 开始分析';
+  populateColSelects(rawRows);
+  initLenClassifyPage();
+  renderModuleConfig();
+  renderLangBench();
+  nav('aiclassify', document.querySelectorAll('.nav-item')[1]);
+}
+
+function runAnalysis() {
+  if (!rawRows.length) { alert('请先上传语言包文件'); return; }
+  const colKey  = document.getElementById('colKey')?.value;
+  const colZh   = document.getElementById('colZh')?.value;
+  const colTgt  = document.getElementById('colTgt')?.value;
+  const forceLang   = document.getElementById('selLang')?.value || '';
+  const forceModule = document.getElementById('selModule')?.value || 'body';
+
+  analyzed = rawRows.map(r => {
+    const mapped = {
+      string_id:  String(r[colKey]  ?? r.string_id ?? r.key ?? r.Key ?? '').trim(),
+      source_zh:  String(r[colZh]   ?? r.source_zh ?? r.source ?? '').trim(),
+      translated: String(r[colTgt]  ?? r.translated ?? r.target ?? '').trim(),
+      language:   String(r.language ?? r.lang ?? forceLang).trim().toLowerCase() || forceLang,
+      module:     '',
+      char_limit: r.char_limit ?? r.limit ?? '',
+    };
+    if (!mapped.language) mapped.language = forceLang;
+
+    // 模块识别优先级：① 文件 module 列 → ② 长度分层结果(_aiModule) → ③ Key 前缀规则 → ④ Sheet默认模块 → ⑤ 全局默认模块
+    const fileModule = String(r.module ?? r.Module ?? '').trim().toLowerCase();
+    if (fileModule && modules[fileModule]) {
+      mapped.module = fileModule;
+    } else if (r._aiModule && modules[r._aiModule]) {
+      mapped.module = r._aiModule;
+    } else {
+      const detected = detectModByKey(mapped.string_id);
+      mapped.module = detected || String(r._defMod||'').trim() || forceModule;
+    }
+    return computeRow(mapped);
+  });
+
+  // 统计规则命中情况
+  const ruleHit = analyzed.filter(r => {
+    const fm = String(rawRows[analyzed.indexOf(r)]?.module ?? '').trim();
+    return !fm && detectModByKey(r.string_id);
+  }).length;
+  const badge = document.getElementById('ruleMatchBadge');
+  if (badge) badge.textContent = ruleHit ? `规则命中 ${ruleHit} 条` : '';
+
+
+  document.getElementById('resultsArea').style.display = 'block';
+  document.getElementById('runBtn').textContent = '↻ 重新分析';
+  renderMetrics();
+  renderTable();
+  renderLangView();
+  updateSideStats();
+}
+
+function loadDemo() {
+  rawRows = [
+    {string_id:'btn_confirm',source_zh:'确认购买',translated:'Kauf bestätigen',language:'de',module:'ui'},
+    {string_id:'btn_confirm',source_zh:'确认购买',translated:'Confirmer l\'achat',language:'fr',module:'ui'},
+    {string_id:'btn_confirm',source_zh:'确认购买',translated:'Confirm Purchase',language:'en',module:'ui'},
+    {string_id:'btn_skip',source_zh:'跳过',translated:'Überspringen',language:'de',module:'ui'},
+    {string_id:'btn_skip',source_zh:'跳过',translated:'Skip',language:'en',module:'ui'},
+    {string_id:'btn_skip',source_zh:'跳过',translated:'Atla',language:'tr',module:'ui'},
+    {string_id:'title_shop',source_zh:'物品商店',translated:'Gegenstandsladen',language:'de',module:'title'},
+    {string_id:'title_shop',source_zh:'物品商店',translated:'Item Shop',language:'en',module:'title'},
+    {string_id:'title_shop',source_zh:'物品商店',translated:'アイテムショップ',language:'ja',module:'title'},
+    {string_id:'lbl_stamina',source_zh:'体力',translated:'Ausdauer',language:'de',module:'ui'},
+    {string_id:'lbl_stamina',source_zh:'体力',translated:'Endurance',language:'fr',module:'ui'},
+    {string_id:'lbl_stamina',source_zh:'体力',translated:'Stamina',language:'en',module:'ui'},
+    {string_id:'Guild_clash_league_desc',source_zh:'1. 当前对决赛季持续时间约为6个月，具体以活动界面展示为准；',translated:'1. Die aktuelle Duell-Saison dauert etwa 6 Monate. Maßgeblich sind die Angaben im Event-Menü.',language:'de',module:'ui',char_limit:2},
+    {string_id:'tooltip_delete',source_zh:'确定要删除该道具吗？此操作无法撤销。',translated:'Möchten Sie diesen Gegenstand wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.',language:'de',module:'tooltip'},
+    {string_id:'tooltip_delete',source_zh:'确定要删除该道具吗？此操作无法撤销。',translated:'Are you sure you want to delete this item? This action cannot be undone.',language:'en',module:'tooltip'},
+    {string_id:'tooltip_delete',source_zh:'确定要删除该道具吗？此操作无法撤销。',translated:'このアイテムを削除してもよろしいですか？この操作は元に戻せません。',language:'ja',module:'tooltip'},
+    {string_id:'story_ch1_01',source_zh:'古龙从沉睡中苏醒，大地为之颤抖，天穹裂开了一道深邃的缝隙。',translated:'Der uralte Drache erwacht aus seinem Schlummer. Die Erde bebt, und der Himmel reißt in tiefer Stille entzwei.',language:'de',module:'story'},
+    {string_id:'story_ch1_01',source_zh:'古龙从沉睡中苏醒，大地为之颤抖，天穹裂开了一道深邃的缝隙。',translated:'The ancient dragon awakens from its slumber. The earth trembles and the sky splits with a deep rift.',language:'en',module:'story'},
+    {string_id:'story_ch1_01',source_zh:'古龙从沉睡中苏醒，大地为之颤抖，天穹裂开了一道深邃的缝隙。',translated:'古龍が眠りから覚め、大地は震え、天空には深い亀裂が走った。',language:'ja',module:'story'},
+    {string_id:'rule_arena_01',source_zh:'竞技场规则：每场对战限时三分钟，积分按胜负结算，排行榜每周重置。',translated:'Arena-Regeln: Jede Runde dauert maximal drei Minuten. Punkte werden nach Sieg oder Niederlage berechnet. Die Rangliste wird jede Woche zurückgesetzt.',language:'de',module:'rule'},
+    {string_id:'rule_arena_01',source_zh:'竞技场规则：每场对战限时三分钟，积分按胜负结算，排行榜每周重置。',translated:'Arena rules: Each match lasts up to three minutes. Points are calculated based on win or loss. The leaderboard resets every week.',language:'en',module:'rule'},
+    {string_id:'rule_arena_01',source_zh:'竞技场规则：每场对战限时三分钟，积分按胜负结算，排行榜每周重置。',translated:'Règles de l\'arène: Chaque combat dure trois minutes. Les points sont calculés par victoire ou défaite. Le classement se réinitialise chaque semaine.',language:'fr',module:'rule'},
+    {string_id:'menu_daily',source_zh:'每日登录奖励',translated:'Tägliche Anmeldebelohnung',language:'de',module:'ui'},
+    {string_id:'menu_daily',source_zh:'每日登录奖励',translated:'Daily Login Reward',language:'en',module:'ui'},
+    {string_id:'menu_daily',source_zh:'每日登录奖励',translated:'매일 로그인 보상',language:'ko',module:'ui'},
+    {string_id:'menu_daily',source_zh:'每日登录奖励',translated:'รางวัลล็อกอินรายวัน',language:'th',module:'ui'},
+    {string_id:'menu_daily',source_zh:'每日登录奖励',translated:'Phần thưởng đăng nhập hàng ngày',language:'vi',module:'ui'},
+  ];
+  afterLoad('DEMO DATA');
+}
+
+// ─── MULTI-SHEET ENGINE ────────────────────────────────────────────────
+let loadedWorkbook = null;
+let sheetConfigs = []; // [{name, enabled, rows, cols, colKey, colZh, colTgt, lang, defMod}]
+
+function guessCol(cols, patterns) {
+  return cols.find(c => patterns.some(p => p.test(String(c)))) || cols[0] || '';
+}
+
+function initSheetConfigs(wb) {
+  loadedWorkbook = wb;
+  sheetConfigs = wb.SheetNames.map(name => {
+    const ws = wb.Sheets[name];
+    const rows = XLSX.utils.sheet_to_json(ws, {defval:''});
+    const cols = rows.length ? Object.keys(rows[0]) : [];
+    const colKey = guessCol(cols, [/key|id|string_id/i]);
+    const colZh  = guessCol(cols, [/zh|chinese|source|中文|源语/i]);
+    const colTgt = guessCol(cols, [/tgt|target|translated|译|ru|de|fr|en|ja|ko|vi|th|es/i]);
+    return { name, enabled: rows.length > 0, rows, cols, colKey, colZh, colTgt,
+             lang: '', defMod: 'body', rowCount: rows.length };
+  });
+}
+
+function renderSheetCards() {
+  const modOpts = Object.entries(modules).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
+  const langOpts = `
+    <option value="">（文件内含语言列）</option>
+    <option value="ru">俄语 RU</option><option value="de">德语 DE</option>
+    <option value="fr">法语 FR</option><option value="en">英语 EN</option>
+    <option value="ja">日语 JA</option><option value="ko">韩语 KO</option>
+    <option value="th">泰语 TH</option><option value="vi">越南语 VI</option>
+    <option value="es">西班牙语 ES</option><option value="pt">葡萄牙语 PT</option>
+    <option value="tr">土耳其语 TR</option><option value="id">印尼语 ID</option>
+    <option value="ar">阿拉伯语 AR</option>`;
+
+  document.getElementById('sheetCardsWrap').innerHTML = sheetConfigs.map((sc, i) => {
+    const colOpts = sc.cols.map(c=>`<option value="${c}">${c}</option>`).join('');
+    const previewRows = sc.rows.slice(0,3);
+    const previewHtml = previewRows.length ? `
+      <div style="margin-top:10px;border:1px solid var(--border);border-radius:var(--radius);overflow:hidden">
+        <table style="width:100%;border-collapse:collapse;font-size:11px">
+          <thead><tr>
+            ${sc.cols.slice(0,6).map(c=>`<th style="padding:5px 8px;background:var(--bg4);border-bottom:1px solid var(--border);color:var(--text3);text-align:left;font-weight:500;white-space:nowrap;overflow:hidden;max-width:120px;text-overflow:ellipsis">${c}</th>`).join('')}
+            ${sc.cols.length > 6 ? `<th style="padding:5px 8px;background:var(--bg4);border-bottom:1px solid var(--border);color:var(--text3)">…</th>` : ''}
+          </tr></thead>
+          <tbody>${previewRows.map(r=>`<tr>${sc.cols.slice(0,6).map(c=>`<td style="padding:5px 8px;border-bottom:1px solid var(--border);color:var(--text2);white-space:nowrap;overflow:hidden;max-width:120px;text-overflow:ellipsis" title="${String(r[c]||'')}">${String(r[c]||'').slice(0,30)}</td>`).join('')}${sc.cols.length>6?`<td style="padding:5px 8px;border-bottom:1px solid var(--border);color:var(--text3)">…</td>`:''}</tr>`).join('')}</tbody>
+        </table>
+      </div>` : '<div style="font-size:12px;color:var(--text3);margin-top:8px">该 Sheet 无数据</div>';
+
+    return `
+    <div style="background:var(--bg3);border:1px solid ${sc.enabled?'var(--border2)':'var(--border)'};border-radius:var(--radius-lg);padding:16px;opacity:${sc.enabled?1:0.5}">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+          <input type="checkbox" ${sc.enabled?'checked':''} onchange="sheetConfigs[${i}].enabled=this.checked;renderSheetCards()" style="accent-color:var(--accent)">
+          <span style="font-size:14px;font-weight:500">${sc.name}</span>
+        </label>
+        <span style="font-size:11px;color:var(--text3);font-family:'IBM Plex Mono',monospace">${sc.rowCount.toLocaleString()} 行 · ${sc.cols.length} 列</span>
+        ${!sc.enabled ? '<span style="font-size:11px;color:var(--text3)">（已跳过）</span>' : ''}
+      </div>
+      ${sc.enabled ? `
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:4px">
+        <div>
+          <div style="font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-bottom:4px;letter-spacing:.05em">KEY 列</div>
+          <select class="sel" style="width:100%;height:30px;font-size:12px" onchange="sheetConfigs[${i}].colKey=this.value">
+            ${sc.cols.map(c=>`<option value="${c}"${c===sc.colKey?' selected':''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-bottom:4px;letter-spacing:.05em">中文源文列</div>
+          <select class="sel" style="width:100%;height:30px;font-size:12px" onchange="sheetConfigs[${i}].colZh=this.value">
+            ${sc.cols.map(c=>`<option value="${c}"${c===sc.colZh?' selected':''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-bottom:4px;letter-spacing:.05em">译文列</div>
+          <select class="sel" style="width:100%;height:30px;font-size:12px" onchange="sheetConfigs[${i}].colTgt=this.value">
+            ${sc.cols.map(c=>`<option value="${c}"${c===sc.colTgt?' selected':''}>${c}</option>`).join('')}
+          </select>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-bottom:4px;letter-spacing:.05em">目标语言</div>
+          <select class="sel" style="width:100%;height:30px;font-size:12px" onchange="sheetConfigs[${i}].lang=this.value">
+            ${langOpts.replace(`value="${sc.lang}"`, `value="${sc.lang}" selected`)}
+          </select>
+        </div>
+        <div>
+          <div style="font-size:10px;color:var(--text3);font-family:'IBM Plex Mono',monospace;margin-bottom:4px;letter-spacing:.05em">默认模块</div>
+          <select class="sel" style="width:100%;height:30px;font-size:12px" onchange="sheetConfigs[${i}].defMod=this.value">
+            ${Object.entries(modules).map(([k,v])=>`<option value="${k}"${k===sc.defMod?' selected':''}>${v.label}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      ${previewHtml}
+      ` : ''}
+    </div>`;
+  }).join('');
+
+  const enabled = sheetConfigs.filter(s=>s.enabled);
+  const total = enabled.reduce((s,c)=>s+c.rowCount,0);
+  document.getElementById('sheetCfgSummary').textContent =
+    `${sheetConfigs.length} 个 Sheet · 已启用 ${enabled.length} 个 · 合并后共 ${total.toLocaleString()} 行`;
+}
+
+function copyFirstSheetCfg() {
+  const first = sheetConfigs.find(s=>s.enabled);
+  if (!first) return;
+  sheetConfigs.forEach((sc, i) => {
+    if (i === 0 || !sc.enabled) return;
+    // 只复制列名配置，如果目标sheet有相同列名才应用
+    if (sc.cols.includes(first.colKey)) sc.colKey = first.colKey;
+    if (sc.cols.includes(first.colZh))  sc.colZh  = first.colZh;
+    if (sc.cols.includes(first.colTgt)) sc.colTgt = first.colTgt;
+    sc.lang   = first.lang;
+    sc.defMod = first.defMod;
+  });
+  renderSheetCards();
+}
+
+function mergeAndProceed() {
+  const enabled = sheetConfigs.filter(s => s.enabled && s.rowCount > 0);
+  if (!enabled.length) { alert('请至少启用一个有数据的 Sheet'); return; }
+
+  rawRows = [];
+  enabled.forEach(sc => {
+    sc.rows.forEach(r => {
+      rawRows.push({
+        string_id:  String(r[sc.colKey]  ?? r.string_id ?? r.key ?? '').trim(),
+        source_zh:  String(r[sc.colZh]   ?? r.source_zh ?? '').trim(),
+        translated: String(r[sc.colTgt]  ?? r.translated ?? '').trim(),
+        language:   sc.lang || String(r.language ?? r.lang ?? '').trim().toLowerCase(),
+        _defMod:    sc.defMod,
+        _sheet:     sc.name,
+        char_limit: r.char_limit ?? r.limit ?? '',
+        module:     r.module ?? r.Module ?? '',
+      });
+    });
+  });
+
+  rawRows = rawRows.filter(r => r.source_zh || r.translated);
+
+  // Update bar labels
+  document.getElementById('barFileLabel').textContent = document.getElementById('fileLabel').textContent;
+  document.getElementById('barRowLabel').textContent = rawRows.length + ' 条数据已合并 · 请完成文本分层分类';
+  document.getElementById('resultsArea').style.display = 'none';
+  document.getElementById('runBtn').textContent = '▶ 开始分析';
+
+  // Update col selects for analysis bar (use merged field names)
+  const syntheticCols = ['string_id','source_zh','translated','language'];
+  ['colKey','colZh','colTgt'].forEach((id,ci) => {
+    const sel = document.getElementById(id);
+    if (sel) {
+      sel.innerHTML = syntheticCols.map(c=>`<option value="${c}">${c}</option>`).join('');
+      sel.value = syntheticCols[ci];
+    }
+  });
+
+  populateColSelects(rawRows);
+  initLenClassifyPage();
+
+  // Badge
+  const badge = document.getElementById('sheetCfgBadge');
+  if (badge) { badge.textContent = '✓'; badge.style.background='rgba(74,222,128,0.15)'; badge.style.color='var(--ok-text)'; badge.style.display='inline'; }
+
+  nav('aiclassify', document.querySelectorAll('.nav-item')[2]);
+}
+
+document.getElementById('fi').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = evt => {
+    try {
+      const wb = XLSX.read(evt.target.result, {type:'binary'});
+      document.getElementById('fileLabel').textContent = file.name.toUpperCase();
+
+      if (wb.SheetNames.length === 1) {
+        // 单sheet：走原有流程
+        rawRows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {defval:''});
+        if (!rawRows.length) { alert('未读取到数据，请检查文件格式'); return; }
+        document.getElementById('navSheetCfg').style.display = 'none';
+        afterLoad(file.name.toUpperCase());
+      } else {
+        // 多sheet：进sheet配置页
+        initSheetConfigs(wb);
+        renderSheetCards();
+        document.getElementById('navSheetCfg').style.display = 'flex';
+        document.getElementById('sheetCfgBadge').style.display = 'inline';
+        renderModuleConfig();
+        renderLangBench();
+        nav('sheetcfg', document.querySelectorAll('.nav-item')[1]);
+      }
+    } catch(err) { alert('解析失败：' + err.message); }
+  };
+  reader.readAsBinaryString(file);
+});
+
+renderModuleConfig();
+renderLangBench();
+
+// ─── AI CLASSIFY ENGINE ────────────────────────────────────────────────
+let aiResults = {};     // {index: {mod, confidence, source}}
+let aiStopped = false;
+const AI_MODULES_DEFAULT = ['ui','skill','item','story','rule','sys','tooltip','title','body'];
+
+function initAIClassifyPage() {
+  const cols = rawRows.length ? Object.keys(rawRows[0]) : [];
+  const aiColZh = document.getElementById('aiColZh');
+  if (aiColZh) {
+    aiColZh.innerHTML = cols.map(c=>`<option value="${c}">${c}</option>`).join('');
+    const guess = cols.find(c=>/zh|chinese|source|中文|源/i.test(c)) || cols[1] || cols[0];
+    if (guess) aiColZh.value = guess;
+  }
+  renderAIModuleChips();
+}
+
+function renderAIModuleChips() {
+  const wrap = document.getElementById('aiModuleChips');
+  if (!wrap) return;
+  wrap.innerHTML = Object.entries(modules).map(([k,v]) => `
+    <span onclick="toggleAIMod('${k}',this)"
+      style="display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:4px;font-size:12px;cursor:pointer;border:1px solid var(--border2);background:${AI_MODULES_DEFAULT.includes(k)?'rgba(77,142,255,0.12)':'var(--bg4)'};color:${AI_MODULES_DEFAULT.includes(k)?'var(--accent)':'var(--text3)'};transition:all .15s"
+      data-mod="${k}" data-active="${AI_MODULES_DEFAULT.includes(k)?'1':'0'}">
+      ${v.label}
+    </span>
+  `).join('');
+}
+
+function toggleAIMod(k, el) {
+  const active = el.dataset.active === '1';
+  el.dataset.active = active ? '0' : '1';
+  el.style.background = active ? 'var(--bg4)' : 'rgba(77,142,255,0.12)';
+  el.style.color = active ? 'var(--text3)' : 'var(--accent)';
+}
+
+function getActiveAIMods() {
+  const chips = document.querySelectorAll('#aiModuleChips [data-mod]');
+  const active = [];
+  chips.forEach(c => { if (c.dataset.active === '1') active.push(c.dataset.mod); });
+  return active.length ? active : Object.keys(modules);
+}
+
+async function classifyBatch(texts, activeMods, retries = 3) {
+  const modList = activeMods.map(k => `- ${k}：${modules[k]?.label||k}（${modules[k]?.desc||''}）`).join('\n');
+  const numbered = texts.map((t,i)=>`${i+1}. ${t.slice(0,80)}`).join('\n');
+  const prompt = `你是游戏文本分类专家。请把以下每条游戏中文文本分类到对应模块，只输出JSON数组，格式：[{"i":1,"mod":"ui","conf":"high"},...]\n\n模块列表：\n${modList}\n\n置信度：high=很确定 / mid=较确定 / low=不确定\n\n文本列表：\n${numbered}\n\n只输出JSON，不要其他内容。`;
+
+  for (let attempt = 0; attempt < retries; attempt++) {
+    if (aiStopped) return [];
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-20250514',
+          max_tokens: 1000,
+          messages: [{role:'user', content: prompt}]
+        })
+      });
+
+      // Rate limit — wait and retry
+      if (res.status === 429) {
+        const wait = (attempt + 1) * 8000;
+        updateAIStatus(`速率限制，等待 ${wait/1000}s 后重试...`, 'warn');
+        await sleep(wait);
+        continue;
+      }
+      if (!res.ok) {
+        const wait = (attempt + 1) * 3000;
+        await sleep(wait);
+        continue;
+      }
+
+      const data = await res.json();
+      if (data.error) {
+        if (data.error.type === 'rate_limit_error') {
+          const wait = (attempt + 1) * 8000;
+          updateAIStatus(`速率限制，等待 ${wait/1000}s 后重试...`, 'warn');
+          await sleep(wait);
+          continue;
+        }
+        throw new Error(data.error.message);
+      }
+
+      const raw = data.content?.[0]?.text || '[]';
+      const clean = raw.replace(/```json?|```/g,'').trim();
+      return JSON.parse(clean);
+    } catch(e) {
+      if (attempt < retries - 1) await sleep(2000 * (attempt + 1));
+    }
+  }
+  return [];
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function updateAIStatus(msg, type) {
+  const el = document.getElementById('aiStatusMsg');
+  if (!el) return;
+  el.textContent = msg;
+  el.style.color = type === 'warn' ? 'var(--med-text)' : type === 'err' ? 'var(--crit-text)' : 'var(--ok-text)';
+}
+
+// ── STEP 1: 对样本调用 AI 分类 ──────────────────────────────────────────
+let sampleResults = [];   // [{text, mod, confidence}]
+let learnedRules  = [];   // [{mod, keywords:[]}]  归纳出的规则
+
+async function startSampleClassify() {
+  if (!rawRows.length) { alert('请先上传文件'); return; }
+  aiStopped = false;
+  sampleResults = [];
+  learnedRules  = [];
+
+  const colZh = document.getElementById('aiColZh').value;
+  const n = parseInt(document.getElementById('sampleSize').value) || 100;
+  const activeMods = getActiveAIMods();
+
+  // 随机均匀抽样
+  const all = rawRows.map((r,i)=>({i, text: String(r[colZh]??'').trim()})).filter(x=>x.text);
+  const step = Math.max(1, Math.floor(all.length / n));
+  const samples = all.filter((_,i) => i % step === 0).slice(0, n);
+
+  document.getElementById('aiStartBtn').style.display = 'none';
+  document.getElementById('aiStopBtn').style.display = 'inline-flex';
+  document.getElementById('aiProgressWrap').style.display = 'block';
+  document.getElementById('aiStep2Card').style.display = 'none';
+  document.getElementById('aiSampleCard').style.display = 'none';
+  document.getElementById('aiProgressBar').style.width = '0%';
+  document.getElementById('aiProgressCount').textContent = '';
+  updateAIStatus('', '');
+
+  const BATCH = 50;
+  const batches = [];
+  for (let i = 0; i < samples.length; i += BATCH) batches.push(samples.slice(i, i+BATCH));
+
+  let done = 0;
+  for (const batch of batches) {
+    if (aiStopped) break;
+    document.getElementById('aiProgressLabel').textContent = `AI 分析样本中... ${done}/${samples.length}`;
+    const result = await classifySampleBatch(batch.map(x=>x.text), activeMods);
+    result.forEach((r,i) => {
+      if (batch[i]) sampleResults.push({rowIdx: batch[i].i, text: batch[i].text, mod: r.mod, confidence: r.conf});
+    });
+    done += batch.length;
+    document.getElementById('aiProgressBar').style.width = Math.round(done/samples.length*100) + '%';
+    document.getElementById('aiProgressCount').textContent = `${done} / ${samples.length}`;
+  }
+
+  document.getElementById('aiStopBtn').style.display = 'none';
+  document.getElementById('aiStartBtn').style.display = 'inline-flex';
+
+  if (sampleResults.length === 0) { updateAIStatus('分类失败，请检查网络后重试', 'err'); return; }
+
+  renderAIPreview();
+  document.getElementById('aiSampleCard').style.display = 'block';
+  document.getElementById('aiProgressLabel').textContent = `样本分类完成 · ${sampleResults.length} 条`;
+
+  // 自动归纳规则
+  await generateRules();
+}
+
+async function classifySampleBatch(texts, activeMods, retries = 3) {
+  const modList = activeMods.map(k=>`- ${k}：${modules[k]?.label||k}（${modules[k]?.desc||''}）`).join('\n');
+  const numbered = texts.map((t,i)=>`${i+1}. ${t.slice(0,100)}`).join('\n');
+  const prompt = `你是游戏文本分类专家。把以下中文游戏文本分类到对应模块。\n只输出JSON数组格式：[{"i":1,"mod":"ui","conf":"high"},...]\n置信度：high/mid/low\n\n模块：\n${modList}\n\n文本：\n${numbered}\n\n只输出JSON。`;
+
+  for (let attempt = 0; attempt < retries; attempt++) {
+    if (aiStopped) return texts.map((_,i)=>({mod:'body',conf:'low'}));
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({model:'claude-sonnet-4-20250514', max_tokens:800,
+          messages:[{role:'user', content:prompt}]})
+      });
+      if (res.status === 429) { await sleep((attempt+1)*6000); continue; }
+      if (!res.ok) { await sleep((attempt+1)*2000); continue; }
+      const data = await res.json();
+      if (data.error?.type === 'rate_limit_error') { await sleep((attempt+1)*6000); continue; }
+      const raw = (data.content?.[0]?.text||'[]').replace(/```json?|```/g,'').trim();
+      return JSON.parse(raw);
+    } catch(e) { await sleep(2000*(attempt+1)); }
+  }
+  return texts.map(()=>({mod:'body',conf:'low'}));
+}
+
+// ── STEP 2: 归纳关键词规则 ───────────────────────────────────────────────
+async function generateRules() {
+  updateAIStatus('正在归纳规则...', 'warn');
+  const activeMods = getActiveAIMods();
+  const modList = activeMods.map(k=>`- ${k}：${modules[k]?.label||k}`).join('\n');
+
+  // 按模块分组，取每组最多 15 条
+  const grouped = {};
+  sampleResults.forEach(r => {
+    if (!grouped[r.mod]) grouped[r.mod] = [];
+    if (grouped[r.mod].length < 15) grouped[r.mod].push(r.text.slice(0,60));
+  });
+  const examples = Object.entries(grouped).map(([mod,texts])=>
+    `【${modules[mod]?.label||mod}】\n${texts.map(t=>`  "${t}"`).join('\n')}`
+  ).join('\n\n');
+
+  const prompt = `你是游戏文本分类专家。根据以下样本，为每个模块提炼3-8个中文关键词，用于后续大批量文本匹配分类。\n\n要求：\n1. 关键词要有区分度，出现该词大概率属于该模块\n2. 每个关键词2-8个汉字\n3. 只输出JSON，格式：[{"mod":"ui","keywords":["确认","取消","按钮"]},...]，不要其他内容\n\n模块列表：\n${modList}\n\n样本：\n${examples}`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({model:'claude-sonnet-4-20250514', max_tokens:600,
+        messages:[{role:'user', content:prompt}]})
+    });
+    const data = await res.json();
+    const raw = (data.content?.[0]?.text||'[]').replace(/```json?|```/g,'').trim();
+    learnedRules = JSON.parse(raw);
+  } catch(e) {
+    // 从样本直接提取高频词作为兜底
+    learnedRules = Object.entries(grouped).map(([mod, texts]) => ({
+      mod, keywords: [...new Set(texts.join('').match(/[\u4e00-\u9fa5]{2,4}/g)||[])].slice(0,5)
+    }));
+  }
+
+  renderRulesPreview();
+  document.getElementById('aiStep2Card').style.display = 'block';
+  document.getElementById('totalRowsLabel').textContent = rawRows.length;
+  updateAIStatus(`规则归纳完成 · ${learnedRules.length} 个模块`, 'ok');
+}
+
+async function regenerateRules() {
+  if (!sampleResults.length) return;
+  document.getElementById('aiStep2Card').style.display = 'none';
+  await generateRules();
+}
+
+function renderRulesPreview() {
+  document.getElementById('aiRulesPreview').innerHTML = `
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px">
+      ${learnedRules.map((r,ri) => `
+        <div style="background:var(--bg4);border:1px solid var(--border);border-radius:var(--radius);padding:12px">
+          <div style="font-size:12px;font-weight:500;margin-bottom:8px;color:var(--text2)">
+            <span class="mod-chip" style="font-size:10px;margin-right:6px">${r.mod}</span>${modules[r.mod]?.label||r.mod}
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px" id="kw-wrap-${ri}">
+            ${(r.keywords||[]).map((kw,ki)=>`
+              <span style="display:inline-flex;align-items:center;gap:3px;background:rgba(77,142,255,0.1);border:1px solid rgba(77,142,255,0.2);border-radius:3px;padding:2px 7px;font-size:11px;color:var(--accent)">
+                ${kw}
+                <span onclick="removeKeyword(${ri},${ki})" style="cursor:pointer;opacity:.6;font-size:10px">✕</span>
+              </span>
+            `).join('')}
+          </div>
+          <input class="inp" placeholder="+ 添加关键词" style="margin-top:8px;height:24px;font-size:11px;width:100%"
+            onkeydown="if(event.key==='Enter'){addKeyword(${ri},this.value);this.value=''}">
+        </div>
+      `).join('')}
+    </div>
+  `;
+}
+
+function removeKeyword(ri, ki) {
+  learnedRules[ri].keywords.splice(ki,1);
+  renderRulesPreview();
+}
+function addKeyword(ri, kw) {
+  kw = kw.trim();
+  if (kw && !learnedRules[ri].keywords.includes(kw)) {
+    learnedRules[ri].keywords.push(kw);
+    renderRulesPreview();
+  }
+}
+
+// ── STEP 3: 本地全量分类 + 运行分析 ─────────────────────────────────────
+function classifyTextLocally(text) {
+  const t = String(text||'');
+  for (const rule of learnedRules) {
+    for (const kw of (rule.keywords||[])) {
+      if (kw && t.includes(kw)) return rule.mod;
+    }
+  }
+  return null;
+}
+
+function applyRulesAndClassifyAll() {
+  if (!learnedRules.length) { alert('请先完成样本分类'); return; }
+  const colZh = document.getElementById('aiColZh')?.value || 'source_zh';
+  let hit = 0;
+  rawRows.forEach(r => {
+    const text = String(r[colZh] ?? r.source_zh ?? '').trim();
+    const mod = classifyTextLocally(text);
+    r._aiModule = mod || null;
+    if (mod) hit++;
+  });
+  document.getElementById('applyStatusMsg').textContent =
+    `本地匹配完成：${hit} / ${rawRows.length} 条已分类，其余走默认模块`;
+  setTimeout(() => {
+    nav('table', document.querySelectorAll('.nav-item')[4]);
+    runAnalysis();
+  }, 800);
+}
+
+function stopAIClassify() { aiStopped = true; }
+
+function renderAIPreview() {
+  const filterMod = document.getElementById('aiFilterMod')?.value || '';
+  const search = (document.getElementById('aiSearch')?.value||'').toLowerCase();
+
+  const entries = sampleResults.filter(e => {
+    if (filterMod && e.mod !== filterMod) return false;
+    if (search && !e.text.toLowerCase().includes(search)) return false;
+    return true;
+  });
+
+  const mods = [...new Set(sampleResults.map(r=>r.mod))].sort();
+  const af = document.getElementById('aiFilterMod');
+  if (af) {
+    const cur = af.value;
+    af.innerHTML = '<option value="">全部模块</option>' +
+      mods.map(m=>`<option value="${m}"${m===cur?' selected':''}>${modules[m]?.label||m} (${sampleResults.filter(r=>r.mod===m).length})</option>`).join('');
+  }
+
+  const confColor = c => c==='high'?'var(--ok-text)':c==='mid'?'var(--med-text)':'var(--high-text)';
+  const confLabel = c => c==='high'?'高':c==='mid'?'中':'低';
+
+  document.getElementById('aiPreviewBody').innerHTML = entries.slice(0,200).map((e,idx) => {
+    const realIdx = sampleResults.indexOf(e);
+    return `<tr>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text3);font-size:11px">${realIdx+1}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:400px" title="${e.text}">${e.text}</td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border)">
+        <select style="height:24px;font-size:12px;border-radius:4px;border:1px solid var(--border2);background:var(--bg4);color:var(--text);padding:0 6px;width:110px"
+          onchange="sampleResults[${realIdx}].mod=this.value;renderAIPreview()">
+          ${Object.entries(modules).map(([k,v])=>`<option value="${k}"${k===e.mod?' selected':''}>${v.label}</option>`).join('')}
+        </select>
+      </td>
+      <td style="padding:6px 10px;border-bottom:1px solid var(--border);font-size:11px;font-family:'IBM Plex Mono',monospace;color:${confColor(e.confidence)}">${confLabel(e.confidence)}</td>
+    </tr>`;
+  }).join('');
+
+  const low = sampleResults.filter(r=>r.confidence==='low').length;
+  document.getElementById('aiPreviewCount').innerHTML =
+    `样本 ${sampleResults.length} 条` +
+    (low ? ` · <span style="color:var(--high-text)">低置信度 ${low} 条</span>` : '');
+}
+
+function applyAndRunAnalysis() {
+  applyRulesAndClassifyAll();
+}
+
+const _origComputeRow = computeRow;
+const _origRunAnalysis = runAnalysis;
+
+// ─── 长度分层分类引擎（纯本地，零API）────────────────────────────────────
+
+// 默认规则：{max: 上限字符数（null=兜底）, mod, desc, color}
+let lenRules = [
+  { max: 6,    mod: 'ui',      desc: '按钮、标签、道具名称',       color: '#378ADD' },
+  { max: 20,   mod: 'title',   desc: '技能名、标题、系统提示',      color: '#7F77DD' },
+  { max: 50,   mod: 'tooltip', desc: '技能描述、道具描述、提示框',  color: '#1D9E75' },
+  { max: 120,  mod: 'body',    desc: '系统说明、任务描述、正文',    color: '#BA7517' },
+  { max: null, mod: 'story',   desc: '剧情对话、玩法说明、规则介绍',color: '#D85A30' },
+];
+
+const TIER_COLORS = ['#378ADD','#7F77DD','#1D9E75','#BA7517','D85A30','#E24B4A','#639922','#888780'];
+
+function classifyByLength(text) {
+  const len = String(text||'').length;
+  for (const rule of lenRules) {
+    if (rule.max === null || len <= rule.max) return rule.mod;
+  }
+  return lenRules[lenRules.length - 1].mod;
+}
+
+function renderLenRulesTable() {
+  const modOpts = Object.entries(modules).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join('');
+  // estimate counts based on rawRows
+  const colZh = document.getElementById('aiColZh')?.value || Object.keys(rawRows[0]||{})[1] || '';
+  const counts = Array(lenRules.length).fill(0);
+  rawRows.forEach(r => {
+    const len = String(r[colZh]||'').length;
+    for (let i = 0; i < lenRules.length; i++) {
+      if (lenRules[i].max === null || len <= lenRules[i].max) { counts[i]++; break; }
+    }
+  });
+
+  document.getElementById('lenRulesTbody').innerHTML = lenRules.map((rule, i) => `
+    <tr>
+      <td style="padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle">
+        ${i === lenRules.length - 1
+          ? `<span style="font-size:13px;color:var(--text3)">兜底（其余）</span>`
+          : `<div style="display:flex;align-items:center;gap:4px">
+               <span style="font-size:12px;color:var(--text3)">≤</span>
+               <input type="number" min="1" max="9999" value="${rule.max}"
+                 style="width:70px;height:28px;padding:0 8px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--bg);color:var(--text);font-size:13px;font-family:'IBM Plex Mono',monospace;text-align:center;outline:none"
+                 onchange="lenRules[${i}].max=parseInt(this.value)||rule.max;renderLenRulesTable()">
+               <span style="font-size:12px;color:var(--text3)">字</span>
+             </div>`
+        }
+      </td>
+      <td style="padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle">
+        <select style="height:30px;font-size:12px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--bg4);color:var(--text);padding:0 8px;width:120px"
+          onchange="lenRules[${i}].mod=this.value;renderLenRulesTable()">
+          ${Object.entries(modules).map(([k,v])=>`<option value="${k}"${k===rule.mod?' selected':''}>${v.label}</option>`).join('')}
+        </select>
+      </td>
+      <td style="padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle">
+        <input value="${rule.desc}" style="width:100%;height:28px;padding:0 8px;border-radius:var(--radius);border:1px solid var(--border2);background:var(--bg4);color:var(--text2);font-size:12px;outline:none"
+          onchange="lenRules[${i}].desc=this.value">
+      </td>
+      <td style="padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle;text-align:center">
+        <span style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--text2)">${rawRows.length ? counts[i].toLocaleString() : '—'}</span>
+        ${rawRows.length ? `<span style="font-size:11px;color:var(--text3);margin-left:4px">(${Math.round(counts[i]/rawRows.length*100)}%)</span>` : ''}
+      </td>
+      <td style="padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:middle;text-align:center">
+        <div style="display:flex;gap:4px;justify-content:center">
+          ${i > 0 ? `<button class="btn btn-ghost btn-sm" onclick="moveLenRule(${i},-1)">↑</button>` : ''}
+          ${i < lenRules.length - 1 ? `<button class="btn btn-ghost btn-sm" onclick="deleteLenRule(${i})">✕</button>` : ''}
+        </div>
+      </td>
+    </tr>
+  `).join('');
+
+  // update newLenMod select
+  const nls = document.getElementById('newLenMod');
+  if (nls) nls.innerHTML = modOpts;
+}
+
+function addLenRule() {
+  const max  = parseInt(document.getElementById('newLenMax').value);
+  const mod  = document.getElementById('newLenMod').value;
+  const desc = document.getElementById('newLenDesc').value.trim();
+  if (!max || !mod) return;
+  // insert before fallback (last item)
+  const color = TIER_COLORS[lenRules.length % TIER_COLORS.length];
+  lenRules.splice(lenRules.length - 1, 0, { max, mod, desc, color });
+  lenRules.sort((a,b) => (a.max===null?99999:a.max) - (b.max===null?99999:b.max));
+  document.getElementById('newLenMax').value = '';
+  document.getElementById('newLenDesc').value = '';
+  renderLenRulesTable();
+}
+
+function deleteLenRule(i) {
+  if (lenRules.length <= 2) return;
+  lenRules.splice(i, 1);
+  renderLenRulesTable();
+}
+
+function moveLenRule(i, dir) {
+  const j = i + dir;
+  if (j < 0 || j >= lenRules.length) return;
+  [lenRules[i], lenRules[j]] = [lenRules[j], lenRules[i]];
+  renderLenRulesTable();
+}
+
+// ── 预览分布 ─────────────────────────────────────────────────────────────
+let previewData = [];
+
+function previewLenClassify() {
+  if (!rawRows.length) { alert('请先上传文件'); return; }
+  const colZh = document.getElementById('aiColZh')?.value || Object.keys(rawRows[0]||{})[1] || '';
+  const colKey = document.getElementById('colKey')?.value || Object.keys(rawRows[0]||{})[0] || '';
+
+  previewData = rawRows.map((r, idx) => {
+    const text = String(r[colZh] ?? r.source_zh ?? '').trim();
+    const key  = String(r[colKey] ?? r.string_id ?? r.Key ?? '');
+    const mod  = classifyByLength(text);
+    return { idx, text, key, mod, len: text.length };
+  });
+
+  // distribution bar
+  const counts = {};
+  previewData.forEach(r => counts[r.mod] = (counts[r.mod]||0) + 1);
+  const total = previewData.length;
+  const modColors = {};
+  lenRules.forEach(r => modColors[r.mod] = r.color);
+
+  document.getElementById('distBar').innerHTML = Object.entries(counts)
+    .map(([mod, cnt]) => `<div style="width:${cnt/total*100}%;background:${modColors[mod]||'#888'};min-width:2px" title="${modules[mod]?.label||mod}: ${cnt}"></div>`)
+    .join('');
+
+  document.getElementById('distLegend').innerHTML = Object.entries(counts)
+    .sort((a,b) => b[1]-a[1])
+    .map(([mod, cnt]) => `
+      <span style="display:flex;align-items:center;gap:5px">
+        <span style="width:10px;height:10px;border-radius:2px;background:${modColors[mod]||'#888'};flex-shrink:0"></span>
+        <span style="color:var(--text2)">${modules[mod]?.label||mod}</span>
+        <span style="font-family:'IBM Plex Mono',monospace">${cnt.toLocaleString()}</span>
+        <span style="color:var(--text3)">(${Math.round(cnt/total*100)}%)</span>
+      </span>`)
+    .join('');
+
+  filterPreview();
+}
+
+function filterPreview() {
+  const filterMod = document.getElementById('prevFilterMod')?.value || '';
+  const search = (document.getElementById('prevSearch')?.value || '').toLowerCase();
+
+  const mods = [...new Set(previewData.map(r=>r.mod))].sort();
+  const pf = document.getElementById('prevFilterMod');
+  if (pf) {
+    const cur = pf.value;
+    pf.innerHTML = '<option value="">全部模块</option>' +
+      mods.map(m=>`<option value="${m}"${m===cur?' selected':''}>${modules[m]?.label||m}</option>`).join('');
+  }
+
+  const modColors = {};
+  lenRules.forEach(r => modColors[r.mod] = r.color);
+
+  const filtered = previewData.filter(r => {
+    if (filterMod && r.mod !== filterMod) return false;
+    if (search && !r.text.toLowerCase().includes(search) && !r.key.toLowerCase().includes(search)) return false;
+    return true;
+  });
+
+  document.getElementById('prevTableBody').innerHTML = filtered.slice(0, 300).map(r => `
+    <tr>
+      <td style="padding:7px 10px;border-bottom:1px solid var(--border);color:var(--text2);max-width:400px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${r.text}">${r.text||'—'}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid var(--border);text-align:center;font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--text3)">${r.len}</td>
+      <td style="padding:7px 10px;border-bottom:1px solid var(--border)">
+        <span style="display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:4px;font-size:11px;background:${modColors[r.mod]||'#888'}22;color:${modColors[r.mod]||'#888'};border:1px solid ${modColors[r.mod]||'#888'}44">
+          ${modules[r.mod]?.label||r.mod}
+        </span>
+      </td>
+    </tr>
+  `).join('');
+
+  document.getElementById('prevTableCount').textContent =
+    `显示 ${Math.min(filtered.length,300)} / ${filtered.length} 条（共 ${previewData.length} 条）`;
+}
+
+function applyLenClassifyAndRun() {
+  if (!rawRows.length) { alert('请先上传文件'); return; }
+  // 如果还没预览过，先跑一次分类
+  if (!previewData.length) previewLenClassify();
+
+  const colZh = document.getElementById('aiColZh')?.value || Object.keys(rawRows[0]||{})[1] || '';
+  previewData.forEach(r => {
+    if (rawRows[r.idx]) rawRows[r.idx]._aiModule = r.mod;
+  });
+
+  // sidebar badge
+  const badge = document.getElementById('classifyBadge');
+  if (badge) { badge.textContent = '✓'; badge.style.display = 'inline'; badge.style.background = 'rgba(74,222,128,0.15)'; badge.style.color = 'var(--ok-text)'; }
+
+  nav('table', document.querySelectorAll('.nav-item')[4]);
+  runAnalysis();
+}
+
+function initLenClassifyPage() {
+  // sync aiColZh with the colZh selector
+  const cols = rawRows.length ? Object.keys(rawRows[0]) : [];
+  const aiColZh = document.getElementById('aiColZh');
+  if (aiColZh) {
+    aiColZh.innerHTML = cols.map(c=>`<option value="${c}">${c}</option>`).join('');
+    const guess = cols.find(c=>/zh|chinese|source|中文|源/i.test(c)) || cols[1] || cols[0];
+    if (guess) aiColZh.value = guess;
+  }
+  previewData = [];
+  document.getElementById('distBar').innerHTML = '';
+  document.getElementById('distLegend').innerHTML = '';
+  document.getElementById('prevTableBody').innerHTML = '';
+  document.getElementById('prevTableCount').textContent = '';
+  renderLenRulesTable();
+}
+
+</script>
+</body>
+</html>
+
